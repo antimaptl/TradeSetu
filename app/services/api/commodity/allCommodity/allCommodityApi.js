@@ -19,6 +19,17 @@ export const getAllCommoditiesApi = () => {
  * @returns {Promise} Response with updated commodity
  */
 export const updateCommodityApi = (commodityData) => {
+  // Check if we are updating a specific variety
+  if (commodityData.variety_id) {
+    const payload = {
+      variety_name: commodityData.variety_name,
+      category_name: commodityData.category_name,
+      subcategory_name: commodityData.subcategory_name
+    };
+    console.log('Updating Variety:', commodityData.variety_id, payload);
+    return axiosInstance.put(COMMODITY_ENDPOINTS.UPDATE_VARIETY(commodityData.variety_id), payload);
+  }
+
   return axiosInstance.put(COMMODITY_ENDPOINTS.PUT_UPDATE_USER_COMMODITY, commodityData);
 };
 

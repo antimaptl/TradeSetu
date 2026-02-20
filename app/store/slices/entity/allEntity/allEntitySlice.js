@@ -5,6 +5,7 @@ const initialState = {
   isLoading: false,
   error: null,
   success: false,
+  message: null,
 };
 
 const allEntitySlice = createSlice({
@@ -16,6 +17,7 @@ const allEntitySlice = createSlice({
       state.isLoading = true;
       state.error = null;
       state.success = false;
+      state.message = null;
     },
     getAllEntitiesSuccess: (state, action) => {
       state.isLoading = false;
@@ -32,6 +34,7 @@ const allEntitySlice = createSlice({
     updateEntityRequest: (state) => {
       state.isLoading = true;
       state.error = null;
+      state.message = null;
     },
     updateEntitySuccess: (state, action) => {
       state.isLoading = false;
@@ -39,6 +42,7 @@ const allEntitySlice = createSlice({
         entity.id === action.payload.id ? action.payload : entity
       );
       state.error = null;
+      state.message = 'Entity updated successfully';
     },
     updateEntityFailure: (state, action) => {
       state.isLoading = false;
@@ -48,11 +52,13 @@ const allEntitySlice = createSlice({
     deleteEntityRequest: (state) => {
       state.isLoading = true;
       state.error = null;
+      state.message = null;
     },
     deleteEntitySuccess: (state, action) => {
       state.isLoading = false;
       state.entities = state.entities.filter(entity => entity.id !== action.payload);
       state.error = null;
+      state.message = 'Entity deleted successfully';
     },
     deleteEntityFailure: (state, action) => {
       state.isLoading = false;
@@ -62,11 +68,16 @@ const allEntitySlice = createSlice({
     clearAllEntityError: (state) => {
       state.error = null;
     },
+    // Clear message
+    clearAllEntityMessage: (state) => {
+      state.message = null;
+    },
     // Reset state
     resetAllEntity: (state) => {
       state.isLoading = false;
       state.error = null;
       state.success = false;
+      state.message = null;
     },
   },
 });
@@ -82,6 +93,7 @@ export const {
   deleteEntitySuccess,
   deleteEntityFailure,
   clearAllEntityError,
+  clearAllEntityMessage,
   resetAllEntity,
 } = allEntitySlice.actions;
 

@@ -16,12 +16,44 @@ import CustomButton from '../../components/CustomButton';
 import Icon from 'react-native-vector-icons/Feather';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ImagePicker from 'react-native-image-crop-picker';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+    searchLoadingRecordsRequest,
+    addRejectedConsignmentRequest,
+    resetUnloadingState
+} from '../../store/slices/LoadingAndUnloading/Unloading/unloadingSlice';
+import { ActivityIndicator, Alert } from 'react-native';
 
-const RejectConsignments = ({ navigation }) => {
-    const [truckNumber, setTruckNumber] = useState('');
+const RejectConsignments = ({ navigation, route }) => {
+    const { contract } = route.params || {};
+    const dispatch = useDispatch();
+    const {
+        submitLoading,
+        success,
+        error,
+        message,
+        searchLoading,
+        searchResults
+    } = useSelector((state) => state.unloading);
+
+    const [truckNumber, setTruckNumber] = useState(contract?.contractLoading?.truck_no || '');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [showPostSubmit, setShowPostSubmit] = useState(false);
-    // Removed isFocused from parent
+
+    // Unloading ID
+    const unloadingId = contract?.id;
+
+    useEffect(() => {
+        if (success) {
+            Alert.alert("Success", message || "Rejection Submitted Successfully");
+            dispatch(resetUnloadingState());
+            setShowPostSubmit(true);
+        }
+        if (error) {
+            Alert.alert("Error", typeof error === 'string' ? error : JSON.stringify(error));
+            dispatch(resetUnloadingState());
+        }
+    }, [success, error, message, dispatch]);
 
     // Form State
     const [rejectionReason, setRejectionReason] = useState('');
@@ -35,13 +67,32 @@ const RejectConsignments = ({ navigation }) => {
     });
 
     const handleSearch = () => {
-        console.log("Searching for:", truckNumber);
-        setShowSuggestions(false);
+        if (!truckNumber.trim()) return;
+        dispatch(searchLoadingRecordsRequest({ truck_no: truckNumber }));
+        setShowSuggestions(true);
     };
 
     const handleSubmit = () => {
-        console.log("Submitting Rejection:", { truckNumber, rejectionReason, comments, documents });
-        setShowPostSubmit(true);
+        if (!unloadingId) {
+            Alert.alert("Error", "Unloading record not found.");
+            return;
+        }
+        if (!rejectionReason.trim()) {
+            Alert.alert("Required", "Please enter a reason for rejection.");
+            return;
+        }
+
+        const formData = new FormData();
+
+        if (documents.rejectionProof.length > 0) {
+            formData.append('rejected_consignment_proof', documents.rejectionProof[0]);
+        }
+
+        formData.append('reason', rejectionReason);
+        formData.append('remarks', comments || 'Consignment rejected via mobile app');
+        formData.append('accept_rejection', 'pending');
+
+        dispatch(addRejectedConsignmentRequest({ id: unloadingId, data: formData }));
     };
 
     // --- Media Handlers ---
@@ -116,22 +167,26 @@ const RejectConsignments = ({ navigation }) => {
                 onSearch={handleSearch}
             />
 
-            {showSuggestions && truckNumber.length > 0 && (
+            {showSuggestions && searchResults?.length > 0 && (
                 <View style={styles.suggestionsList}>
-                    {truckSuggestions.map((truck, index) => (
+                    {searchResults.map((truck, index) => (
                         <TouchableOpacity
                             key={index}
                             style={styles.suggestionItem}
                             onPress={() => {
-                                setTruckNumber(truck);
+                                setTruckNumber(truck.truck_no);
                                 setShowSuggestions(false);
                             }}
                         >
-                            <Text style={styles.suggestionText}>{truck}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Icon name="truck" size={16} color={COLORS.primary} />
+                                <Text style={styles.suggestionText}>{truck.truck_no}</Text>
+                            </View>
                         </TouchableOpacity>
                     ))}
                 </View>
             )}
+            {searchLoading && <ActivityIndicator size="small" color={COLORS.primary} style={{ marginTop: 10 }} />}
         </View>
     );
 
@@ -265,11 +320,15 @@ const RejectConsignments = ({ navigation }) => {
                         {renderUploadCard("Evidence / Photos", "rejectionProof")}
 
                         <View style={{ marginTop: 25, marginBottom: 40 }}>
-                            <CustomButton
-                                title="Submit Rejection"
-                                onPress={handleSubmit}
-                                color={COLORS.error} // Red button for rejection
-                            />
+                            {submitLoading ? (
+                                <ActivityIndicator size="large" color={COLORS.error} />
+                            ) : (
+                                <CustomButton
+                                    title="Submit Rejection"
+                                    onPress={handleSubmit}
+                                    color={COLORS.error} // Red button for rejection
+                                />
+                            )}
                         </View>
                     </>
                 ) : (

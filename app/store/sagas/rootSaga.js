@@ -24,6 +24,9 @@ import { default as sendInvoiceSaga } from '../slices/invoice/addInvoice/sendInv
 import { default as cancelInvoiceSaga } from '../slices/invoice/cancelInvoice/cancelInvoiceSaga';
 import { watchAmendInvoice } from '../slices/invoice/amendInvoice/amendInvoiceSaga';
 import { default as loadingAndUnloadingSaga } from '../slices/LoadingAndUnloading/loadingSaga';
+import { default as unloadingSaga } from '../slices/LoadingAndUnloading/Unloading/unloadingSaga';
+import { default as amendContractSaga } from '../slices/contract/amendContract/amendContractSaga';
+import { default as cancelContractSaga } from '../slices/contract/cancelContract/cancelContractSaga';
 
 /**
  * Root Saga
@@ -56,6 +59,9 @@ export default function* rootSaga() {
     cancelInvoiceSaga(),
     watchAmendInvoice(),
     loadingAndUnloadingSaga(),
+    unloadingSaga(),
+    amendContractSaga(),
+    cancelContractSaga(),
     // Add more sagas here as needed
   ]);
 }

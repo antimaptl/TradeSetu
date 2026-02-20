@@ -19,7 +19,8 @@ export const getAllUsersApi = () => {
  * @returns {Promise} Response with updated user
  */
 export const updateUserApi = (userData) => {
-  return axiosInstance.put(COMPANY_USER_ENDPOINTS.UPDATE_COMPANY_USER, userData);
+  const { id } = userData;
+  return axiosInstance.put(COMPANY_USER_ENDPOINTS.UPDATE_COMPANY_USER(id), userData);
 };
 
 /**
@@ -28,5 +29,5 @@ export const updateUserApi = (userData) => {
  * @returns {Promise} Response confirming deletion
  */
 export const deleteUserApi = (id) => {
-  return axiosInstance.delete(`${COMPANY_USER_ENDPOINTS.DELETE_COMPANY_USER}/${id}`);
+  return axiosInstance.delete(COMPANY_USER_ENDPOINTS.DELETE_COMPANY_USER(id));
 };

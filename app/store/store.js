@@ -24,12 +24,15 @@ import allQualityandRebateReducer from './slices/QualityandRebate/allQualityandR
 import createNewContractReducer from './slices/contract/createNewContract/createNewContractSlice';
 import allContractReducer from './slices/contract/allContract/allContractSlice';
 import contractDetailsReducer from './slices/contract/contractDetails/contractDetailsSlice';
+import amendContractReducer from './slices/contract/amendContract/amendContractSlice';
+import cancelContractReducer from './slices/contract/cancelContract/cancelContractSlice';
 import sendNewInvoiceReducer from './slices/invoice/sendNewInvoice/sendNewInvoiceSlice';
 import sendNewInvoiceDetailsReducer from './slices/invoice/sendNewInvoiceDetails/sendNewInvoiceDetailsSlice';
 import sendInvoiceReducer from './slices/invoice/addInvoice/sendInvoiceSlice';
 import cancelInvoiceReducer from './slices/invoice/cancelInvoice/cancelInvoiceSlice';
 import amendInvoiceReducer from './slices/invoice/amendInvoice/amendInvoiceSlice';
 import loadingAndUnloadingReducer from './slices/LoadingAndUnloading/loadingSlice';
+import unloadingReducer from './slices/LoadingAndUnloading/Unloading/unloadingSlice'; // Import new reducer
 import rootSaga from './sagas/rootSaga';
 
 // Create saga middleware
@@ -65,12 +68,15 @@ const rootReducer = combineReducers({
   createNewContract: createNewContractReducer,
   allContract: allContractReducer,
   contractDetails: contractDetailsReducer,
+  amendContract: amendContractReducer,
+  cancelContract: cancelContractReducer,
   sendNewInvoice: sendNewInvoiceReducer,
   sendNewInvoiceDetails: sendNewInvoiceDetailsReducer,
   sendInvoice: sendInvoiceReducer,
   cancelInvoice: cancelInvoiceReducer,
   amendInvoice: amendInvoiceReducer,
   loadingAndUnloading: loadingAndUnloadingReducer,
+  unloading: unloadingReducer, // Add to combineReducers
 });
 
 // Create persisted reducer
@@ -82,7 +88,40 @@ const store = configureStore({
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       serializableCheck: {
-        ignoredActions: ['persist/PERSIST', 'persist/REHYDRATE'],
+        ignoredActions: [
+          'persist/PERSIST',
+          'persist/REHYDRATE',
+          'loadingAndUnloading/amendContractLoadingRequest',
+          'loadingAndUnloading/addContractLoadingRequest',
+          'loadingAndUnloading/addVehicleChangeRequest',
+          'loadingAndUnloading/deleteVehicleChangeRequest',
+          'loadingAndUnloading/submitLoadingData/pending',
+          'loadingAndUnloading/submitLoadingData/fulfilled',
+          'loadingAndUnloading/submitLoadingData/rejected',
+          'unloading/searchLoadingRecordsRequest',
+          'unloading/createContractUnloadingRequest',
+          'unloading/addPreUnloadingDetailRequest',
+          'unloading/addInterimReportRequest',
+          'unloading/addPostUnloadingDetailRequest',
+          'unloading/addRejectedConsignmentRequest',
+          'unloading/submitPreUnloadingDataRequest',
+          // Success/Failure actions might also carry non-serializable errors or objects
+          'unloading/searchLoadingRecordsSuccess',
+          'unloading/searchLoadingRecordsFailure',
+          'unloading/createContractUnloadingSuccess',
+          'unloading/createContractUnloadingFailure',
+          'unloading/submitPreUnloadingDataSuccess',
+          'unloading/submitPreUnloadingDataFailure',
+          'unloading/addPreUnloadingDetailSuccess',
+          'unloading/addPreUnloadingDetailFailure',
+          'unloading/addInterimReportSuccess',
+          'unloading/addInterimReportFailure',
+          'unloading/addPostUnloadingDetailSuccess',
+          'unloading/addPostUnloadingDetailFailure',
+          'unloading/addRejectedConsignmentSuccess',
+          'unloading/addRejectedConsignmentFailure',
+        ],
+        ignoredActionPaths: ['meta.arg', 'payload'],
       },
     }).concat(sagaMiddleware),
   devTools: __DEV__, // Enable Redux DevTools in development

@@ -187,9 +187,22 @@ const AllCommodity = () => {
 
     const handleSave = () => {
         if (!editFormData) return;
+
+        // Dispatch update
         dispatch(updateCommodityRequest(editFormData));
-        setSelectedItem({ ...editFormData });
-        setIsEditing(false);
+
+        // Show success message and refresh
+        Alert.alert(
+            "Success",
+            "Commodity updated successfully",
+            [{
+                text: "OK",
+                onPress: () => {
+                    closeModal();
+                    dispatch(getAllCommoditiesRequest());
+                }
+            }]
+        );
     };
 
     const handleInputChange = (key, value) => {
@@ -403,7 +416,7 @@ const AllCommodity = () => {
                                 {/* Details Grid */}
                                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
                                     <EditableDetailItem
-                                        label="Category Name"
+                                        label="Commodity Name"
                                         value={selectedItem?.category_name || '-'}
                                         field="category_name"
                                         fullWidth

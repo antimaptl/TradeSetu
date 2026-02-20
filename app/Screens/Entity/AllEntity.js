@@ -1,23 +1,34 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { StyleSheet, Text, View, SafeAreaView, ScrollView, TouchableOpacity, Modal, TouchableWithoutFeedback, Animated, Dimensions, Easing, Alert, ActivityIndicator, RefreshControl } from 'react-native';
+import { StyleSheet, Text, View, SafeAreaView, ScrollView, TouchableOpacity, Modal, TouchableWithoutFeedback, Animated, Dimensions, Easing, Alert, ActivityIndicator, RefreshControl, TextInput } from 'react-native';
 import { GlobalStyleSheet } from '../../constants/StyleSheet';
 import Header from '../../layout/Header';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import Feather from 'react-native-vector-icons/Feather';
 import { useDispatch, useSelector } from 'react-redux';
-import { getAllEntitiesRequest, deleteEntityRequest, clearAllEntityError, resetAllEntity } from '../../store/slices/entity/allEntity';
+import { getAllEntitiesRequest, deleteEntityRequest, updateEntityRequest, clearAllEntityError, clearAllEntityMessage, resetAllEntity } from '../../store/slices/entity/allEntity';
 
 const { width } = Dimensions.get('window');
 
 const AllEntity = (props) => {
     const dispatch = useDispatch();
-    const { entities, isLoading, error } = useSelector((state) => state.allEntity);
+    const { entities, isLoading, error, message } = useSelector((state) => state.allEntity);
 
     const [modalVisible, setModalVisible] = useState(false);
     const [selectedEntity, setSelectedEntity] = useState(null);
     const [refreshing, setRefreshing] = useState(false);
+
     const slideAnim = useRef(new Animated.Value(width)).current;
+
+    // Edit Mode State
+    const [isEditing, setIsEditing] = useState(false);
+    const [editedEntityName, setEditedEntityName] = useState('');
+    const [editedGstNumber, setEditedGstNumber] = useState('');
+    const [editedPanNumber, setEditedPanNumber] = useState('');
+    const [editedRegisterType, setEditedRegisterType] = useState('');
+    const [editedEntityType, setEditedEntityType] = useState('');
+    const [editedEmail, setEditedEmail] = useState('');
+    const [editedAddress, setEditedAddress] = useState('');
 
     // Fetch entities on mount
     useEffect(() => {
@@ -36,6 +47,18 @@ const AllEntity = (props) => {
         }
     }, [error]);
 
+    // Handle success message
+    useEffect(() => {
+        if (message) {
+            Alert.alert('Success', message, [
+                {
+                    text: 'OK',
+                    onPress: () => dispatch(clearAllEntityMessage()),
+                },
+            ]);
+        }
+    }, [message]);
+
     // Refresh handler
     const onRefresh = () => {
         setRefreshing(true);
@@ -49,7 +72,7 @@ const AllEntity = (props) => {
             Alert.alert('Error', 'Invalid entity ID');
             return;
         }
-        
+
         Alert.alert(
             'Delete Entity',
             'Are you sure you want to delete this entity?',
@@ -70,9 +93,49 @@ const AllEntity = (props) => {
         );
     };
 
+    // Update Handler
+    const handleUpdate = () => {
+        if (!editedEntityName.trim() || !editedPanNumber.trim()) {
+            Alert.alert('Validation Error', 'Name and PAN are required');
+            return;
+        }
+
+        const payload = {
+            id: selectedEntity.id,
+            entity_name: editedEntityName,
+            gst_number: editedGstNumber,
+            pan_number: editedPanNumber,
+            register_type: editedRegisterType,
+            entity_type: editedEntityType,
+            email_id: editedEmail,
+            address: editedAddress,
+        };
+
+        dispatch(updateEntityRequest(payload));
+        setIsEditing(false);
+        // Optimistically update local selected entity to reflect changes immediately in modal if needed,
+        // but typically we wait for success or rely on the store update. 
+        // Since store update triggers re-render, we might need to sync selectedEntity with store changes 
+        // if we want the modal to stay open with new data. 
+        // For now, let's just close modal or switch back to view mode.
+        // We update selectedEntity to show new values immediately in 'View' mode without closing
+        setSelectedEntity({ ...selectedEntity, ...payload });
+    };
+
     const openModal = (entity) => {
         setSelectedEntity(entity);
         setModalVisible(true);
+        setIsEditing(false); // Default to view mode
+
+        // Initialize form fields
+        setEditedEntityName(entity.entity_name || '');
+        setEditedGstNumber(entity.gst_number || '');
+        setEditedPanNumber(entity.pan_number || '');
+        setEditedRegisterType(entity.register_type || '');
+        setEditedEntityType(entity.entity_type || '');
+        setEditedEmail(entity.email_id || '');
+        setEditedAddress(entity.address || '');
+
         Animated.timing(slideAnim, {
             toValue: 0,
             duration: 400,
@@ -90,13 +153,32 @@ const AllEntity = (props) => {
         }).start(() => {
             setModalVisible(false);
             setSelectedEntity(null);
+            setIsEditing(false);
         });
     };
 
-    const DetailItem = ({ label, value, fullWidth = false }) => (
-        <View style={{ marginBottom: 18, width: fullWidth ? '100%' : '48%' }}>
+    const renderDetailItem = ({ label, value, fullWidth = false, editable = false, onChangeText, multiline = false }) => (
+        <View style={{ marginBottom: 18, width: fullWidth ? '100%' : '48%' }} key={label}>
             <Text style={{ ...FONTS.fontXs, color: COLORS.text, marginBottom: 6, opacity: 0.7 }}>{label}</Text>
-            <Text style={{ ...FONTS.font, ...FONTS.fontBold, color: COLORS.title, fontSize: 14 }}>{value}</Text>
+            {isEditing && editable ? (
+                <TextInput
+                    style={{
+                        ...FONTS.font,
+                        ...FONTS.fontBold,
+                        color: COLORS.title,
+                        fontSize: 14,
+                        borderBottomWidth: 1,
+                        borderBottomColor: COLORS.primary,
+                        paddingVertical: 4,
+                        maxHeight: multiline ? 80 : undefined
+                    }}
+                    value={value}
+                    onChangeText={onChangeText}
+                    multiline={multiline}
+                />
+            ) : (
+                <Text style={{ ...FONTS.font, ...FONTS.fontBold, color: COLORS.title, fontSize: 14 }}>{value}</Text>
+            )}
         </View>
     );
 
@@ -134,7 +216,7 @@ const AllEntity = (props) => {
                     <Text style={{ ...FONTS.font, color: COLORS.text, marginTop: 10 }}>Loading entities...</Text>
                 </View>
             ) : (
-                <ScrollView 
+                <ScrollView
                     contentContainerStyle={{ paddingBottom: 20 }}
                     refreshControl={
                         <RefreshControl
@@ -253,10 +335,28 @@ const AllEntity = (props) => {
                                             <Feather name={getEntityIcon(selectedEntity.register_type).icon} size={26} color={getEntityIcon(selectedEntity.register_type).iconColor} />
                                         </View>
                                         <View style={{ flex: 1 }}>
-                                            <Text style={{ ...FONTS.h5, color: COLORS.title, fontSize: 18 }}>{selectedEntity.entity_name}</Text>
-                                            <Text style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '600', marginTop: 2 }}>
-                                                {selectedEntity.entity_type}
-                                            </Text>
+                                            {isEditing ? (
+                                                <TextInput
+                                                    style={{ ...FONTS.h5, color: COLORS.title, fontSize: 18, borderBottomWidth: 1, borderBottomColor: COLORS.primary }}
+                                                    value={editedEntityName}
+                                                    onChangeText={setEditedEntityName}
+                                                    placeholder="Entity Name"
+                                                />
+                                            ) : (
+                                                <Text style={{ ...FONTS.h5, color: COLORS.title, fontSize: 18 }}>{selectedEntity.entity_name}</Text>
+                                            )}
+                                            {isEditing ? (
+                                                <TextInput
+                                                    style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '600', marginTop: 2, borderBottomWidth: 1, borderBottomColor: COLORS.primary }}
+                                                    value={editedEntityType}
+                                                    onChangeText={setEditedEntityType}
+                                                    placeholder="Entity Type"
+                                                />
+                                            ) : (
+                                                <Text style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '600', marginTop: 2 }}>
+                                                    {selectedEntity.entity_type}
+                                                </Text>
+                                            )}
                                         </View>
                                     </View>
                                     <TouchableOpacity
@@ -279,61 +379,135 @@ const AllEntity = (props) => {
 
                                 {/* Details Grid */}
                                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                                    <DetailItem label="GST Number" value={selectedEntity.gst_number || '-'} />
-                                    <DetailItem label="PAN Number" value={selectedEntity.pan_number || '-'} />
-                                    <DetailItem label="Register Type" value={selectedEntity.register_type || '-'} />
-                                    <DetailItem label="Entity Type" value={selectedEntity.entity_type || '-'} />
-                                    <DetailItem label="Email" value={selectedEntity.email_id && selectedEntity.email_id.length > 20 ? selectedEntity.email_id.substring(0, 18) + '...' : selectedEntity.email_id || '-'} />
-                                    <DetailItem label="Created At" value={formatDate(selectedEntity.createdAt)} />
-                                    <DetailItem fullWidth label="Address" value={selectedEntity.address || '-'} />
+                                    {renderDetailItem({
+                                        label: "GST Number",
+                                        value: isEditing ? editedGstNumber : (selectedEntity.gst_number || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedGstNumber
+                                    })}
+                                    {renderDetailItem({
+                                        label: "PAN Number",
+                                        value: isEditing ? editedPanNumber : (selectedEntity.pan_number || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedPanNumber
+                                    })}
+                                    {renderDetailItem({
+                                        label: "Register Type",
+                                        value: isEditing ? editedRegisterType : (selectedEntity.register_type || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedRegisterType
+                                    })}
+                                    {renderDetailItem({
+                                        label: "Entity Type",
+                                        value: isEditing ? editedEntityType : (selectedEntity.entity_type || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedEntityType
+                                    })}
+                                    {renderDetailItem({
+                                        label: "Email",
+                                        value: isEditing ? editedEmail : (selectedEntity.email_id || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedEmail
+                                    })}
+                                    {renderDetailItem({ label: "Created At", value: formatDate(selectedEntity.createdAt) })}
+                                    {renderDetailItem({
+                                        fullWidth: true,
+                                        label: "Address",
+                                        value: isEditing ? editedAddress : (selectedEntity.address || '-'),
+                                        editable: true,
+                                        onChangeText: setEditedAddress,
+                                        multiline: true
+                                    })}
                                 </View>
 
                                 {/* Actions */}
-                                <View style={{ flexDirection: 'row', gap: 15, marginTop: 10 }}>
-                                    <TouchableOpacity
-                                        activeOpacity={0.8}
-                                        style={{
-                                            flex: 1,
-                                            backgroundColor: COLORS.primary,
-                                            borderRadius: 14,
-                                            paddingVertical: 14,
-                                            alignItems: 'center',
-                                            flexDirection: 'row',
-                                            justifyContent: 'center',
-                                            gap: 8,
-                                            shadowColor: COLORS.primary,
-                                            shadowOffset: { width: 0, height: 4 },
-                                            shadowOpacity: 0.3,
-                                            shadowRadius: 5,
-                                            elevation: 5,
-                                        }}
-                                        onPress={() => {
-                                            closeModal();
-                                            props.navigation.navigate('EditEntity', { entity: selectedEntity });
-                                        }}
-                                    >
-                                        <Feather name="edit-2" size={18} color={COLORS.white} />
-                                        <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.white, fontSize: 15 }}>Edit</Text>
-                                    </TouchableOpacity>
+                                {isEditing ? (
+                                    <View style={{ flexDirection: 'row', gap: 15, marginTop: 10 }}>
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            style={{
+                                                flex: 1,
+                                                backgroundColor: COLORS.success,
+                                                borderRadius: 14,
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                flexDirection: 'row',
+                                                justifyContent: 'center',
+                                                gap: 8,
+                                                shadowColor: COLORS.success,
+                                                shadowOffset: { width: 0, height: 4 },
+                                                shadowOpacity: 0.3,
+                                                shadowRadius: 5,
+                                                elevation: 5,
+                                            }}
+                                            onPress={handleUpdate}
+                                        >
+                                            <Feather name="check" size={18} color={COLORS.white} />
+                                            <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.white, fontSize: 15 }}>Save</Text>
+                                        </TouchableOpacity>
 
-                                    <TouchableOpacity
-                                        activeOpacity={0.8}
-                                        style={{
-                                            flex: 1,
-                                            backgroundColor: '#fee2e2',
-                                            borderRadius: 14,
-                                            paddingVertical: 14,
-                                            alignItems: 'center',
-                                            flexDirection: 'row',
-                                            justifyContent: 'center',
-                                            gap: 8,
-                                        }}
-                                        onPress={() => handleDelete(selectedEntity.id)}
-                                    >
-                                        <Feather name="trash-2" size={18} color="#ef4444" />
-                                        <Text style={{ ...FONTS.font, fontWeight: '700', color: '#ef4444', fontSize: 15 }}>Delete</Text>
-                                    </TouchableOpacity>
-                                </View>
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            style={{
+                                                flex: 1,
+                                                backgroundColor: COLORS.background,
+                                                borderRadius: 14,
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                flexDirection: 'row',
+                                                justifyContent: 'center',
+                                                gap: 8,
+                                            }}
+                                            onPress={() => setIsEditing(false)}
+                                        >
+                                            <Feather name="x" size={18} color={COLORS.text} />
+                                            <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.text, fontSize: 15 }}>Cancel</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                ) : (
+                                    <View style={{ flexDirection: 'row', gap: 15, marginTop: 10 }}>
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            style={{
+                                                flex: 1,
+                                                backgroundColor: COLORS.primary,
+                                                borderRadius: 14,
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                flexDirection: 'row',
+                                                justifyContent: 'center',
+                                                gap: 8,
+                                                shadowColor: COLORS.primary,
+                                                shadowOffset: { width: 0, height: 4 },
+                                                shadowOpacity: 0.3,
+                                                shadowRadius: 5,
+                                                elevation: 5,
+                                            }}
+                                            onPress={() => setIsEditing(true)}
+                                        >
+                                            <Feather name="edit-2" size={18} color={COLORS.white} />
+                                            <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.white, fontSize: 15 }}>Edit</Text>
+                                        </TouchableOpacity>
+
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            style={{
+                                                flex: 1,
+                                                backgroundColor: '#fee2e2',
+                                                borderRadius: 14,
+                                                paddingVertical: 14,
+                                                alignItems: 'center',
+                                                flexDirection: 'row',
+                                                justifyContent: 'center',
+                                                gap: 8,
+                                            }}
+                                            onPress={() => handleDelete(selectedEntity.id)}
+                                        >
+                                            <Feather name="trash-2" size={18} color="#ef4444" />
+                                            <Text style={{ ...FONTS.font, fontWeight: '700', color: '#ef4444', fontSize: 15 }}>Delete</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
                             </View>
                         )}
                     </Animated.View>

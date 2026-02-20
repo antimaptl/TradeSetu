@@ -127,22 +127,36 @@ const AllParty = () => {
         }
     }, [deleteError, error, dispatch]);
 
+    const [isFiltering, setIsFiltering] = useState(false);
+
     useEffect(() => {
-        let data = [...parties];
+        setIsFiltering(true);
+        const timer = setTimeout(() => {
+            let data = [...parties];
 
-        // Filter by Tab
-        if (activeTab === "Active Party") data = data.filter(d => (d.status || 'active').toLowerCase() === 'active');
-        else if (activeTab === "Pending Party") data = data.filter(d => (d.status || '').toLowerCase() === 'pending');
-        else if (activeTab === "Pending Incoming Party") data = []; // Mock empty
+            // Filter by Tab
+            if (activeTab === "Active Party") data = data.filter(d => (d.status || 'active').toLowerCase() === 'active');
+            else if (activeTab === "Pending Party") data = data.filter(d => (d.status || '').toLowerCase() === 'pending');
+            else if (activeTab === "Pending Incoming Party") data = []; // Mock empty
 
-        // Filter by Search
-        if (searchText) {
-            data = data.filter(item =>
-                (item.party_name || item.name || '').toLowerCase().includes(searchText.toLowerCase())
-            );
-        }
+            // Filter by Search
+            if (searchText) {
+                data = data.filter(item => {
+                    const query = searchText.toLowerCase();
+                    const name = (item.party_name || item.name || '').toLowerCase();
+                    const pan = (item.pan_number || item.pan || '').toLowerCase();
+                    const gst = (item.gst_number || item.gstin || '').toLowerCase();
+                    const mobile = (item.mobile || '').toLowerCase();
 
-        setFilteredData(data);
+                    return name.includes(query) || pan.includes(query) || gst.includes(query) || mobile.includes(query);
+                });
+            }
+
+            setFilteredData(data);
+            setIsFiltering(false);
+        }, 1000); // 1 second delay for "loading" effect
+
+        return () => clearTimeout(timer);
     }, [searchText, activeTab, parties]);
 
     const handleDeleteParty = () => {
@@ -238,37 +252,61 @@ const AllParty = () => {
                     </ScrollView>
 
                     {/* Search Box */}
-                    <View style={{
-                        backgroundColor: COLORS.white,
-                        borderRadius: SIZES.radius,
-                        paddingHorizontal: 15,
-                        height: 48,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        marginBottom: 20,
-                        borderWidth: 1,
-                        borderColor: COLORS.borderColor,
-                        shadowColor: "rgba(0,0,0,0.5)",
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.1,
-                        shadowRadius: 4,
-                        elevation: 2,
-                    }}>
-                        <Feather name="search" size={20} color={COLORS.text} />
-                        <TextInput
-                            style={{ ...FONTS.font, color: COLORS.title, flex: 1, marginLeft: 10, height: '100%' }}
-                            placeholder="Search parties..."
-                            placeholderTextColor={COLORS.text}
-                            value={searchText}
-                            onChangeText={setSearchText}
-                        />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+                        <View style={{
+                            flex: 1,
+                            backgroundColor: COLORS.white,
+                            borderRadius: SIZES.radius,
+                            paddingHorizontal: 15,
+                            height: 48,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            borderWidth: 1,
+                            borderColor: COLORS.borderColor,
+                            shadowColor: "rgba(0,0,0,0.5)",
+                            shadowOffset: { width: 0, height: 2 },
+                            shadowOpacity: 0.1,
+                            shadowRadius: 4,
+                            elevation: 2,
+                        }}>
+                            <Feather name="search" size={20} color={COLORS.text} />
+                            <TextInput
+                                style={{ ...FONTS.font, color: COLORS.title, flex: 1, marginLeft: 10, height: '100%' }}
+                                placeholder="Search by name, PAN, GST..."
+                                placeholderTextColor={COLORS.text}
+                                value={searchText}
+                                onChangeText={setSearchText}
+                            />
+                            {searchText.length > 0 && (
+                                <TouchableOpacity onPress={() => setSearchText('')}>
+                                    <Feather name="x" size={18} color={COLORS.textLight} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                        <TouchableOpacity
+                            style={{
+                                height: 48,
+                                width: 48,
+                                backgroundColor: COLORS.primary,
+                                borderRadius: SIZES.radius,
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                shadowColor: COLORS.primary,
+                                shadowOffset: { width: 0, height: 4 },
+                                shadowOpacity: 0.3,
+                                shadowRadius: 5,
+                                elevation: 5,
+                            }}
+                        >
+                            <Feather name="search" size={22} color={COLORS.white} />
+                        </TouchableOpacity>
                     </View>
 
                     {/* Card List */}
-                    {isLoading ? (
+                    {isLoading || isFiltering ? (
                         <View style={{ padding: 40, alignItems: 'center' }}>
                             <ActivityIndicator size="large" color={COLORS.primary} />
-                            <Text style={{ ...FONTS.font, color: COLORS.text, marginTop: 10 }}>Loading parties...</Text>
+                            <Text style={{ ...FONTS.font, color: COLORS.text, marginTop: 10 }}>Loading...</Text>
                         </View>
                     ) : filteredData.length > 0 ? (
                         filteredData.map((item, index) => (
@@ -276,7 +314,15 @@ const AllParty = () => {
                         ))
                     ) : (
                         <View style={{ padding: 40, alignItems: 'center' }}>
-                            <Text style={{ ...FONTS.font, color: COLORS.text }}>No parties found</Text>
+                            <Feather name="search" size={40} color={COLORS.borderColor} style={{ marginBottom: 10 }} />
+                            <Text style={{ ...FONTS.h6, color: COLORS.text, marginBottom: 5 }}>
+                                {searchText ? "No entity found with this name" : "No parties found"}
+                            </Text>
+                            {searchText && (
+                                <Text style={{ ...FONTS.font, color: COLORS.textLight, textAlign: 'center' }}>
+                                    Try checking the spelling or use a different keyword.
+                                </Text>
+                            )}
                         </View>
                     )}
 
@@ -384,14 +430,14 @@ const AllParty = () => {
                                         activeOpacity={0.8}
                                         style={{
                                             flex: 1,
-                                            backgroundColor: COLORS.primary,
+                                            backgroundColor: '#FF9500',
                                             borderRadius: 14,
                                             paddingVertical: 14,
                                             alignItems: 'center',
                                             flexDirection: 'row',
                                             justifyContent: 'center',
                                             gap: 8,
-                                            shadowColor: COLORS.primary,
+                                            shadowColor: '#FF9500',
                                             shadowOffset: { width: 0, height: 4 },
                                             shadowOpacity: 0.3,
                                             shadowRadius: 5,
@@ -403,7 +449,7 @@ const AllParty = () => {
                                         }}
                                     >
                                         <Feather name="edit-2" size={18} color={COLORS.white} />
-                                        <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.white, fontSize: 15 }}>Edit</Text>
+                                        <Text style={{ ...FONTS.font, fontWeight: '700', color: COLORS.white, fontSize: 15 }}>Change Status</Text>
                                     </TouchableOpacity>
 
                                     <TouchableOpacity

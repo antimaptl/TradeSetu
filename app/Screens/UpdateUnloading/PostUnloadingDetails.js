@@ -9,19 +9,53 @@ import {
     TouchableOpacity,
     ScrollView,
     Image,
-    Modal
+    Modal,
+    ActivityIndicator,
+    Alert
 } from 'react-native';
 import { COLORS, FONTS } from '../../constants/theme';
 import CustomButton from '../../components/CustomButton';
 import Icon from 'react-native-vector-icons/Feather';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ImagePicker from 'react-native-image-crop-picker';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+    searchLoadingRecordsRequest,
+    addPostUnloadingDetailRequest,
+    resetUnloadingState
+} from '../../store/slices/LoadingAndUnloading/Unloading/unloadingSlice';
 
-const PostUnloadingDetails = ({ navigation }) => {
-    const [truckNumber, setTruckNumber] = useState('');
+const PostUnloadingDetails = ({ navigation, route }) => {
+    const { contract } = route.params || {};
+    const dispatch = useDispatch();
+    const {
+        submitLoading,
+        success,
+        error,
+        message,
+        searchLoading,
+        searchResults,
+        selectedLoadingRecord
+    } = useSelector((state) => state.unloading);
+
+    const [truckNumber, setTruckNumber] = useState(contract?.contractLoading?.truck_no || '');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [showPostSubmit, setShowPostSubmit] = useState(false);
-    // Removed isFocused from parent state
+
+    // Get unloading ID (assume contract.id if we match UI flow)
+    const unloadingId = contract?.id;
+
+    useEffect(() => {
+        if (success) {
+            Alert.alert("Success", message || "Post-Unloading Details Submitted Successfully");
+            dispatch(resetUnloadingState());
+            setShowPostSubmit(true);
+        }
+        if (error) {
+            Alert.alert("Error", typeof error === 'string' ? error : JSON.stringify(error));
+            dispatch(resetUnloadingState());
+        }
+    }, [success, error, message, dispatch]);
 
     // Suggestion Mock Data
     const truckSuggestions = ['TN 01 AB 1234', 'KA 05 CD 5678', 'MH 12 EF 9012'];
@@ -32,13 +66,30 @@ const PostUnloadingDetails = ({ navigation }) => {
     });
 
     const handleSearch = () => {
-        console.log("Searching for:", truckNumber);
-        setShowSuggestions(false);
+        if (!truckNumber.trim()) return;
+        dispatch(searchLoadingRecordsRequest({ truck_no: truckNumber }));
+        setShowSuggestions(true);
     };
 
     const handleSubmit = () => {
-        console.log("Submitting Post Unloading Details:", documents);
-        setShowPostSubmit(true);
+        if (!unloadingId) {
+            Alert.alert("Error", "Unloading record not found.");
+            return;
+        }
+
+        const formData = new FormData();
+
+        if (documents.postQualityReport.length > 0) {
+            formData.append('post_claim_quality_report', documents.postQualityReport[0]);
+        }
+        if (documents.postWeightTicket.length > 0) {
+            formData.append('post_claim_weight_scale_ticket', documents.postWeightTicket[0]);
+        }
+
+        formData.append('remarks', 'Post-unloading submitted');
+        formData.append('accept_post_loading_reports', 'accepted');
+
+        dispatch(addPostUnloadingDetailRequest({ id: unloadingId, data: formData }));
     };
 
     // --- Media Handlers ---
@@ -113,22 +164,26 @@ const PostUnloadingDetails = ({ navigation }) => {
                 onSearch={handleSearch}
             />
 
-            {showSuggestions && truckNumber.length > 0 && (
+            {showSuggestions && searchResults?.length > 0 && (
                 <View style={styles.suggestionsList}>
-                    {truckSuggestions.map((truck, index) => (
+                    {searchResults.map((truck, index) => (
                         <TouchableOpacity
                             key={index}
                             style={styles.suggestionItem}
                             onPress={() => {
-                                setTruckNumber(truck);
+                                setTruckNumber(truck.truck_no);
                                 setShowSuggestions(false);
                             }}
                         >
-                            <Text style={styles.suggestionText}>{truck}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Icon name="truck" size={16} color={COLORS.primary} />
+                                <Text style={styles.suggestionText}>{truck.truck_no}</Text>
+                            </View>
                         </TouchableOpacity>
                     ))}
                 </View>
             )}
+            {searchLoading && <ActivityIndicator size="small" color={COLORS.primary} style={{ marginTop: 10 }} />}
         </View>
     );
 
@@ -244,7 +299,11 @@ const PostUnloadingDetails = ({ navigation }) => {
                         {renderUploadCard("Post-Unloading Weight Ticket", "postWeightTicket")}
 
                         <View style={{ marginTop: 25, marginBottom: 40 }}>
-                            <CustomButton title="Submit Post-Unloading Data" onPress={handleSubmit} />
+                            {submitLoading ? (
+                                <ActivityIndicator size="large" color={COLORS.primary} />
+                            ) : (
+                                <CustomButton title="Submit Post-Unloading Data" onPress={handleSubmit} />
+                            )}
                         </View>
                     </>
                 ) : (

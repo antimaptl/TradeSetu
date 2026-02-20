@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Image,
     KeyboardAvoidingView,
@@ -10,6 +10,8 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    ActivityIndicator,
+    Alert,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -18,18 +20,66 @@ import CustomButton from '../../components/CustomButton';
 import { GlobalStyleSheet } from '../../constants/StyleSheet';
 import { COLORS, FONTS, IMAGES } from '../../constants/theme';
 import Header from '../../layout/Header';
+import axiosInstance from '../../services/api/axiosInstance';
+import { COMPANY_USER_ENDPOINTS } from '../../constants/apiEndpoints';
+import { useNavigation } from '@react-navigation/native';
 
 const EditProfile = (props) => {
+    const navigation = useNavigation();
     const [isFocused, setisFocused] = useState(false);
     const [isFocused2, setisFocused2] = useState(false);
     const [isFocused3, setisFocused3] = useState(false);
-    const [isFocused4, setisFocused4] = useState(false);
 
-    // Placeholder state for inputs
-    const [mobile, setMobile] = useState('0015 1545 4815');
-    const [name, setName] = useState('Yatin');
-    const [email, setEmail] = useState('yatinxarma@gmail.com');
-    const [location, setLocation] = useState('');
+    // Form State
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [isLoading, setIsLoading] = useState(true);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    useEffect(() => {
+        fetchProfile();
+    }, []);
+
+    const fetchProfile = async () => {
+        setIsLoading(true);
+        try {
+            const response = await axiosInstance.get(COMPANY_USER_ENDPOINTS.GET_COMPANY_USER_PROFILE);
+            if (response.data) {
+                setName(response.data.name || '');
+                setEmail(response.data.email || '');
+            }
+        } catch (error) {
+            console.error('Error fetching profile:', error);
+            Alert.alert('Error', 'Failed to load profile details');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleUpdateProfile = async () => {
+        if (!name || !email) {
+            Alert.alert('Error', 'Please fill in all fields');
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            const payload = {
+                name: name,
+                email: email
+            };
+            const response = await axiosInstance.put(COMPANY_USER_ENDPOINTS.GET_COMPANY_USER_PROFILE, payload);
+            Alert.alert('Success', 'Profile updated successfully', [
+                { text: 'OK', onPress: () => navigation.goBack() }
+            ]);
+        } catch (error) {
+            console.error('Update Profile Error:', error);
+            const msg = error.response?.data?.message || 'Failed to update profile';
+            Alert.alert('Error', msg);
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const InputField = ({ icon, placeholder, value, onChangeText, isFocused, setIsFocused, keyboardType }) => (
         <View style={GlobalStyleSheet.inputGroup}>
@@ -69,6 +119,14 @@ const EditProfile = (props) => {
         </View>
     );
 
+    if (isLoading) {
+        return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.white, justifyContent: 'center', alignItems: 'center' }}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
+            </SafeAreaView>
+        );
+    }
+
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.white }}>
             <Header
@@ -94,9 +152,9 @@ const EditProfile = (props) => {
                                         style={styles.avatar}
                                         source={IMAGES.user}
                                     />
-                                    <TouchableOpacity style={styles.editIconBtn}>
+                                    {/* <TouchableOpacity style={styles.editIconBtn}>
                                         <Octicons name="pencil" size={14} color={COLORS.white} />
-                                    </TouchableOpacity>
+                                    </TouchableOpacity> */}
                                 </View>
                                 <Text style={{ ...FONTS.h5, color: COLORS.title, fontWeight: '700', marginTop: 10 }}>{name}</Text>
                                 <Text style={{ ...FONTS.font, color: COLORS.text, opacity: 0.8 }}>Change Profile Picture</Text>
@@ -105,15 +163,6 @@ const EditProfile = (props) => {
 
                         {/* Form Fields */}
                         <View style={{ marginTop: 20 }}>
-                            <InputField
-                                icon="smartphone"
-                                placeholder="Mobile Number"
-                                value={mobile}
-                                onChangeText={setMobile}
-                                isFocused={isFocused}
-                                setIsFocused={setisFocused}
-                                keyboardType="phone-pad"
-                            />
                             <InputField
                                 icon="user"
                                 placeholder="Full Name"
@@ -131,18 +180,14 @@ const EditProfile = (props) => {
                                 setIsFocused={setisFocused3}
                                 keyboardType="email-address"
                             />
-                            <InputField
-                                icon="map-pin"
-                                placeholder="Location"
-                                value={location}
-                                onChangeText={setLocation}
-                                isFocused={isFocused4}
-                                setIsFocused={setisFocused4}
-                            />
                         </View>
 
                         <View style={{ marginTop: 10 }}>
-                            <CustomButton title={'Save Details'} />
+                            <CustomButton
+                                title={isSubmitting ? 'Updating...' : 'Save Details'}
+                                onPress={handleUpdateProfile}
+                                disabled={isSubmitting}
+                            />
                         </View>
                     </View>
                 </ScrollView>

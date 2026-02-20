@@ -61,8 +61,6 @@ import AmendAnInvoice from "../Screens/Invoice/AmendAnInvoice";
 import AllInvoice from "../Screens/Invoice/AllInvoice";
 import AllParty from "../Screens/Party/AllParty";
 import AddParty from "../Screens/Party/AddParty";
-
-
 import CreateNewContract from "../Screens/Contract/CreateNewContract";
 import AllContract from "../Screens/Contract/AllContract";
 import ContractDetails from "../Screens/Contract/ContractDetails";
@@ -73,13 +71,17 @@ import AllQualityandRebate from "../Screens/QualityandRebate/AllQualityandRebate
 import AddUser from "../Screens/User/AddUser";
 import AllUser from "../Screens/User/AllUser";
 
-import LoadingAndUnloadingPage from "../Screens/LoadingAndUnloadingPage/LoadingAndUnloadingPage";
-import LoadingDetails from "../Screens/LoadingAndUnloadingPage/LoadingDetails";
-import UpdateNewLoading from "../Screens/LoadingAndUnloadingPage/UpdateNewLoading";
-import AddDocumentsLoading from "../Screens/LoadingAndUnloadingPage/AddDocumentsLoading";
-import UpdateChangeInTruck from "../Screens/LoadingAndUnloadingPage/UpdateChangeInTruck";
+import UpdateLoading from "../Screens/UpdateLoadingPage/UpdateLoading";
+import LoadingDetails from "../Screens/UpdateLoadingPage/LoadingDetails";
+import UpdateNewLoading from "../Screens/UpdateLoadingPage/UpdateNewLoading";
+import AddDocumentsLoading from "../Screens/UpdateLoadingPage/AddDocumentsLoading";
+import UpdateChangeInTruck from "../Screens/UpdateLoadingPage/UpdateChangeInTruck";
+import InterimUnloadingQualityReport from "../Screens/UpdateUnloading/InterimUnloadingQualityReport";
+import PostUnloadingDetails from "../Screens/UpdateUnloading/PostUnloadingDetails";
+import PreUnloadingDetails from "../Screens/UpdateUnloading/PreUnloadingDetails";
+import RejectConsignments from "../Screens/UpdateUnloading/RejectConsignments";
 import AboutUs from "../Screens/About/AboutUs";
-import Services from "../Screens/About/Services";
+// import Services from "../Screens/About/Services";
 import TermsAndConditions from "../Screens/About/TermsAndConditions";
 import FAQ from "../Screens/Account/FAQ";
 
@@ -169,13 +171,16 @@ const StackNavigator = () => {
         <StackComponent.Screen name={"ContractDetails"} component={ContractDetails} />
         <StackComponent.Screen name={"AmendContract"} component={AmendContract} />
         <StackComponent.Screen name={"CancelContract"} component={CancelContract} />
-        <StackComponent.Screen name={"LoadingAndUnloadingPage"} component={LoadingAndUnloadingPage} />
+        <StackComponent.Screen name={"UpdateLoading"} component={UpdateLoading} />
         <StackComponent.Screen name={"LoadingDetails"} component={LoadingDetails} />
         <StackComponent.Screen name={"UpdateNewLoading"} component={UpdateNewLoading} />
         <StackComponent.Screen name={"AddDocumentsLoading"} component={AddDocumentsLoading} />
         <StackComponent.Screen name={"UpdateChangeInTruck"} component={UpdateChangeInTruck} />
+        <StackComponent.Screen name={"InterimUnloadingQualityReport"} component={InterimUnloadingQualityReport} />
+        <StackComponent.Screen name={"PostUnloadingDetails"} component={PostUnloadingDetails} />
+        <StackComponent.Screen name={"PreUnloadingDetails"} component={PreUnloadingDetails} />
+        <StackComponent.Screen name={"RejectConsignments"} component={RejectConsignments} />
         <StackComponent.Screen name={"AboutUs"} component={AboutUs} />
-        <StackComponent.Screen name={"Services"} component={Services} />
         <StackComponent.Screen name={"TermsAndConditions"} component={TermsAndConditions} />
         <StackComponent.Screen name={"FAQ"} component={FAQ} />
       </StackComponent.Navigator>

@@ -56,8 +56,8 @@ const AllContract = () => {
             'Are you sure you want to cancel this contract?',
             [
                 { text: 'No', style: 'cancel' },
-                { 
-                    text: 'Yes', 
+                {
+                    text: 'Yes',
                     onPress: () => dispatch(cancelContractRequest(contractId)),
                     style: 'destructive'
                 }
@@ -97,7 +97,7 @@ const AllContract = () => {
                     </TouchableOpacity>
                 }
             />
-            <ScrollView 
+            <ScrollView
                 contentContainerStyle={{ paddingBottom: 20 }}
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} />
@@ -188,11 +188,24 @@ const AllContract = () => {
                                         <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>{contractDate}</Text>
                                     </View>
                                     <View style={{
-                                        paddingHorizontal: 10, paddingVertical: 4, borderRadius: 15,
-                                        backgroundColor: status === 'Active' ? '#E6F7ED' : status === 'Pending' ? '#FFF7E6' : '#FEECEC'
+                                        paddingHorizontal: 12, paddingVertical: 5, borderRadius: 6,
+                                        borderWidth: 1,
+                                        backgroundColor: (status.toLowerCase() === 'active') ? '#dcfce7' :
+                                            (status.toLowerCase() === 'cancelled') ? '#fee2e2' :
+                                                (status.toLowerCase() === 'pending') ? '#FFF7E6' : '#f3f4f6',
+                                        borderColor: (status.toLowerCase() === 'active') ? '#bbf7d0' :
+                                            (status.toLowerCase() === 'cancelled') ? '#fecaca' :
+                                                (status.toLowerCase() === 'pending') ? '#FFEDB8' : '#e5e7eb'
                                     }}>
-                                        <Text style={{ ...FONTS.fontXs, fontWeight: 'bold', color: status === 'Active' ? COLORS.success : status === 'Pending' ? '#FFB020' : COLORS.danger }}>
-                                            {status.toUpperCase()}
+                                        <Text style={{
+                                            ...FONTS.fontXs,
+                                            fontWeight: '700',
+                                            textTransform: 'uppercase',
+                                            color: (status.toLowerCase() === 'active') ? '#166534' :
+                                                (status.toLowerCase() === 'cancelled') ? '#991b1b' :
+                                                    (status.toLowerCase() === 'pending') ? '#FFB020' : '#374151',
+                                        }}>
+                                            {status}
                                         </Text>
                                     </View>
                                 </View>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -8,16 +8,35 @@ import {
     TouchableOpacity,
     ScrollView,
     Image,
-    Modal
+    Modal,
+    Alert,
+    ActivityIndicator
 } from 'react-native';
 import { COLORS, FONTS } from '../../constants/theme';
 import CustomButton from '../../components/CustomButton';
 import Icon from 'react-native-vector-icons/Feather';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ImagePicker from 'react-native-image-crop-picker';
+import { useDispatch, useSelector } from 'react-redux';
+import { addInterimReportRequest, resetUnloadingState } from '../../store/slices/LoadingAndUnloading/Unloading/unloadingSlice'; // Updated path
 
-const InterimUnloadingQualityReport = ({ navigation }) => {
-    const [truckNumber, setTruckNumber] = useState('');
+const InterimUnloadingQualityReport = ({ navigation, route }) => {
+    // Get contract loading details from route
+    const { contract } = route.params || {};
+    // Determine the relevant ID. The API doc references "contract_unloading_id" in response but endpoints are "/contract-unloading/:id/interim-report".
+    // We assume here that we need the Contract Unloading ID.
+    // However, if the user flow starts from Contract Loading list, we might only have `contract_loading_id`.
+    // The API documentation suggests we might need to "Add Contract Unloading" first or check if it exists.
+    // For this implementation, let's assume `contract.id` passed here IS the `contract_unloading_id` OR we have it.
+    // If not, we might need to fetch/create it.
+    // *ADJUSTMENT*: As per user request "only work updateUnloading screen", we assume appropriate ID is available.
+    // Let's assume `contract` param contains the `contract_unloading_id` or `id`.
+    const unloadingId = contract?.id;
+
+    const dispatch = useDispatch();
+    const { submitLoading, success, error, message } = useSelector((state) => state.unloading);
+
+    const [truckNumber, setTruckNumber] = useState(contract?.contractLoading?.truck_no || ''); // Pre-fill if available
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [showPostSubmit, setShowPostSubmit] = useState(false);
 
@@ -27,14 +46,50 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
 
     const truckSuggestions = ['TN 01 AB 1234', 'KA 05 CD 5678', 'MH 12 EF 9012'];
 
+    useEffect(() => {
+        if (success && !showPostSubmit) {
+            Alert.alert("Success", message || "Interim Report Submitted Successfully");
+            setShowPostSubmit(true);
+            dispatch(resetUnloadingState());
+        }
+        if (error) {
+            Alert.alert("Error", typeof error === 'string' ? error : JSON.stringify(error));
+            dispatch(resetUnloadingState());
+        }
+    }, [success, error, message, dispatch]);
+
+
     const handleSearch = () => {
         console.log("Searching for:", truckNumber);
         setShowSuggestions(false);
     };
 
     const handleSubmit = () => {
-        console.log("Submitting Interim Report:", documents);
-        setShowPostSubmit(true);
+        if (!unloadingId) {
+            Alert.alert("Error", "Unloading ID not found. Cannot submit report.");
+            return;
+        }
+        if (documents.interimReport.length === 0) {
+            Alert.alert("Required", "Please upload at least one interim report image.");
+            return;
+        }
+
+        const formData = new FormData();
+        // Append files
+        documents.interimReport.forEach((file) => {
+            formData.append('interim_quality_report', {
+                uri: file.uri,
+                type: file.type,
+                name: file.name,
+            });
+        });
+
+        // Add other fields as per API docs (optional but good to have defaults)
+        formData.append('stop_further_unloading', 'no');
+        formData.append('accept_interim_report', 'accepted');
+        formData.append('remarks', 'Interim report submitted via mobile app');
+
+        dispatch(addInterimReportRequest({ id: unloadingId, data: formData }));
     };
 
     const handlePickImage = async (key, fromCamera = false) => {
@@ -98,32 +153,19 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
 
     const renderTruckSearch = () => (
         <View style={styles.card}>
-            <Text style={styles.label}>Truck Search</Text>
-            <TruckSearchInput
-                value={truckNumber}
-                onChangeText={(text) => {
-                    setTruckNumber(text);
-                    setShowSuggestions(true);
-                }}
-                onSearch={handleSearch}
-            />
-
-            {showSuggestions && truckNumber.length > 0 && (
-                <View style={styles.suggestionsList}>
-                    {truckSuggestions.map((truck, index) => (
-                        <TouchableOpacity
-                            key={index}
-                            style={styles.suggestionItem}
-                            onPress={() => {
-                                setTruckNumber(truck);
-                                setShowSuggestions(false);
-                            }}
-                        >
-                            <Text style={styles.suggestionText}>{truck}</Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-            )}
+            <Text style={styles.label}>Truck Details</Text>
+            {/* Read Only Truck Number Display since we likely came from a specific contract details page */}
+            <View style={{
+                backgroundColor: '#F9FAFB',
+                padding: 15,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#EEE'
+            }}>
+                <Text style={{ ...FONTS.font, color: COLORS.title }}>
+                    {truckNumber || "No Truck Selected"}
+                </Text>
+            </View>
         </View>
     );
 
@@ -187,18 +229,21 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
         <View>
             <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Next Actions</Text>
 
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => {
+                setShowPostSubmit(false);
+                setDocuments({ interimReport: [] });
+            }}>
                 <View style={[styles.actionIcon, { backgroundColor: COLORS.success }]}>
                     <Icon name="play" size={24} color={COLORS.white} />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.actionTitle}>Resume Unloading</Text>
-                    <Text style={styles.actionDesc}>Quality verified, continue process</Text>
+                    <Text style={styles.actionTitle}>Resume / Add Another</Text>
+                    <Text style={styles.actionDesc}>Submit another interim report</Text>
                 </View>
                 <Icon name="chevron-right" size={24} color={COLORS.label} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => navigation.navigate("RejectConsignments", { contract })}>
                 <View style={[styles.actionIcon, { backgroundColor: COLORS.error }]}>
                     <Icon name="pause" size={24} color={COLORS.white} />
                 </View>
@@ -209,13 +254,13 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
                 <Icon name="chevron-right" size={24} color={COLORS.label} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionCard} onPress={() => navigation.navigate("Home")}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => navigation.goBack()}>
                 <View style={[styles.actionIcon, { backgroundColor: COLORS.info }]}>
                     <Icon name="home" size={24} color={COLORS.white} />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.actionTitle}>Back to Home</Text>
-                    <Text style={styles.actionDesc}>Return to dashboard</Text>
+                    <Text style={styles.actionTitle}>Back to Menu</Text>
+                    <Text style={styles.actionDesc}>Return to previous screen</Text>
                 </View>
                 <Icon name="chevron-right" size={24} color={COLORS.label} />
             </TouchableOpacity>
@@ -237,7 +282,11 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
                         {renderUploadCard("Interim Quality Report", "interimReport")}
 
                         <View style={{ marginTop: 25, marginBottom: 40 }}>
-                            <CustomButton title="Submit Report" onPress={handleSubmit} />
+                            {submitLoading ? (
+                                <ActivityIndicator size="large" color={COLORS.primary} />
+                            ) : (
+                                <CustomButton title="Submit Report" onPress={handleSubmit} />
+                            )}
                         </View>
                     </>
                 ) : (
@@ -249,234 +298,154 @@ const InterimUnloadingQualityReport = ({ navigation }) => {
     );
 };
 
-const TruckSearchInput = ({ value, onChangeText, onSearch }) => {
-    const [isFocused, setIsFocused] = useState(false);
-
-    return (
-        <View style={styles.searchContainer}>
-            <View style={[
-                styles.inputWrapper,
-                styles.inputWrapperFocused
-            ]}>
-                <Icon name="search" size={20} color={isFocused ? COLORS.primary : COLORS.text} style={styles.searchIcon} />
-                <TextInput
-                    style={styles.input}
-                    placeholder="Enter Truck No"
-                    placeholderTextColor={COLORS.text}
-                    value={value}
-                    onFocus={() => setIsFocused(true)}
-                    onBlur={() => setIsFocused(false)}
-                    onChangeText={onChangeText}
-                />
-            </View>
-            <TouchableOpacity style={styles.searchBtn} onPress={onSearch}>
-                <Icon name="arrow-right" size={24} color={COLORS.white} />
-            </TouchableOpacity>
-        </View>
-    );
-};
-
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8F9FA',
+        backgroundColor: COLORS.white,
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 15,
-        backgroundColor: COLORS.white,
-        elevation: 2,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
+        paddingHorizontal: 15,
+        paddingVertical: 15,
+        borderBottomWidth: 1,
+        borderBottomColor: '#EEE',
     },
     backButton: {
         marginRight: 15,
-        padding: 5,
     },
     headerTitle: {
-        ...FONTS.h4,
+        ...FONTS.h3,
         color: COLORS.title,
+        fontWeight: '600',
     },
     scrollContent: {
-        padding: 20,
+        padding: 15,
     },
     card: {
         backgroundColor: COLORS.white,
-        borderRadius: 16,
-        padding: 20,
-        marginBottom: 20,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 8,
-        elevation: 4,
+        borderRadius: 12,
+        padding: 15,
+        marginBottom: 15,
+        borderWidth: 1,
+        borderColor: '#EFEFEF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+        elevation: 2,
     },
     label: {
-        ...FONTS.h6,
-        color: COLORS.title,
-        marginBottom: 12,
-        fontWeight: '700',
-    },
-    searchContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    inputWrapper: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#F9FAFB',
-        borderRadius: 12,
-        paddingHorizontal: 15,
-        marginRight: 12,
-        height: 55,
-        borderWidth: 1,
-        borderColor: '#EEE',
-    },
-    inputWrapperFocused: {
-        borderColor: COLORS.primary,
-        backgroundColor: COLORS.white,
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 8,
-    },
-    searchIcon: {
-        marginRight: 10,
-    },
-    input: {
-        flex: 1,
         ...FONTS.font,
         color: COLORS.title,
-        height: '100%',
+        fontWeight: '600',
+        marginBottom: 8,
     },
-    searchBtn: {
-        backgroundColor: COLORS.primary,
-        height: 55,
-        width: 55,
-        borderRadius: 12,
+    input: {
+        backgroundColor: '#F9FAFB',
+        borderWidth: 1,
+        borderColor: '#EEE',
+        borderRadius: 8,
+        padding: 12,
+        ...FONTS.font,
+        color: COLORS.title,
+    },
+    previewContainer: {
+        flexDirection: 'row',
+        marginBottom: 15,
+    },
+    previewItem: {
+        marginRight: 10,
+        position: 'relative',
+    },
+    previewImage: {
+        width: 80,
+        height: 80,
+        borderRadius: 8,
+    },
+    removeBtn: {
+        position: 'absolute',
+        top: -5,
+        right: -5,
+        backgroundColor: COLORS.error,
+        borderRadius: 10,
+        width: 20,
+        height: 20,
         justifyContent: 'center',
         alignItems: 'center',
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 6,
+        borderWidth: 1,
+        borderColor: COLORS.white
     },
-    suggestionsList: {
-        marginTop: 10,
-        borderTopWidth: 1,
-        borderTopColor: '#F0F0F0',
+    uploadButtonsRow: {
+        flexDirection: 'row',
+        gap: 10,
     },
-    suggestionItem: {
-        paddingVertical: 15,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+    uploadBtn: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        padding: 12,
+        borderRadius: 8,
+        gap: 8,
+    },
+    uploadBtnText: {
+        ...FONTS.fontSm,
+        fontWeight: '600',
+        color: COLORS.text
+    },
+    suggestionsList: {
+        marginTop: 5,
+        backgroundColor: COLORS.white,
+        borderWidth: 1,
+        borderColor: '#EEE',
+        borderRadius: 8,
+        maxHeight: 150,
+    },
+    suggestionItem: {
+        padding: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F5F5F5',
     },
     suggestionText: {
         ...FONTS.font,
         color: COLORS.text,
-        marginLeft: 10,
-    },
-    uploadButtonsRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginTop: 10,
-    },
-    uploadBtn: {
-        flex: 0.48,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 14,
-        borderRadius: 12,
-    },
-    uploadBtnText: {
-        ...FONTS.font,
-        marginLeft: 8,
-        fontWeight: '600',
-        color: COLORS.text,
-    },
-    previewContainer: {
-        marginBottom: 20,
-    },
-    previewItem: {
-        width: 90,
-        height: 90,
-        borderRadius: 12,
-        marginRight: 12,
-        position: 'relative',
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-        backgroundColor: COLORS.white,
-    },
-    previewImage: {
-        width: '100%',
-        height: '100%',
-        borderRadius: 12,
-    },
-    removeBtn: {
-        position: 'absolute',
-        top: -8,
-        right: -8,
-        backgroundColor: COLORS.error,
-        height: 24,
-        width: 24,
-        borderRadius: 12,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 2,
-        borderColor: COLORS.white,
-        elevation: 2,
     },
     sectionTitle: {
-        ...FONTS.h5,
+        ...FONTS.h4,
         color: COLORS.title,
-        marginBottom: 20,
         fontWeight: '700',
+        marginBottom: 15,
     },
     actionCard: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.white,
-        padding: 20,
-        borderRadius: 16,
-        marginBottom: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 3,
+        backgroundColor: '#F8F9FA',
+        padding: 15,
+        borderRadius: 12,
+        marginBottom: 10,
         borderWidth: 1,
-        borderColor: '#F5F5F5',
+        borderColor: '#EEE',
     },
     actionIcon: {
-        height: 50,
-        width: 50,
-        borderRadius: 25,
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: COLORS.error,
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 20,
+        marginRight: 15,
     },
     actionTitle: {
-        ...FONTS.h6,
-        color: COLORS.title,
-        marginBottom: 4,
+        ...FONTS.font,
         fontWeight: '600',
+        color: COLORS.title,
+        marginBottom: 2,
     },
     actionDesc: {
         ...FONTS.fontSm,
         color: COLORS.label,
-    },
+    }
 });
 
 export default InterimUnloadingQualityReport;

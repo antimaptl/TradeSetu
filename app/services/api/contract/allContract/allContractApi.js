@@ -35,8 +35,9 @@ export const deleteContractApi = (id) => {
 /**
  * Cancel contract
  * @param {String} id - Contract ID
+ * @param {Object} data - Cancellation data
  * @returns {Promise} Response confirming cancellation
  */
-export const cancelContractApi = (id) => {
-  return axiosInstance.post(CONTRACT_ENDPOINTS.CANCEL(id));
+export const cancelContractApi = (id, data) => {
+  return axiosInstance.put(CONTRACT_ENDPOINTS.CANCEL(id), data);
 };

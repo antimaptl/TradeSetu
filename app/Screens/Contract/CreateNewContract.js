@@ -803,24 +803,50 @@ const CreateNewContract = () => {
     const [missingItems, setMissingItems] = useState([]);
 
     useEffect(() => {
-        if (!entitiesLoading && !partiesLoading) {
+        if (!entitiesLoading && !partiesLoading && !commodityLoading) {
             const missing = [];
+
+            // 1. Profile Check
+            // if (!authUser.name) {
+            //     missing.push({
+            //         type: 'Profile',
+            //         label: 'Profile Incomplete',
+            //         desc: 'Please set your name in your profile before creating a contract. Your name is required for contract documentation.',
+            //         btnLabel: 'Go to Profile',
+            //         route: 'EditProfile'
+            //     });
+            // }
+
+            // 2. Entity Check
             if (!entities || entities.length < 1) {
                 missing.push({
                     type: 'Entity',
                     label: 'No Entities Found',
-                    desc: 'To create a contract, you first need to add at least one Entity (Your Company).',
+                    desc: 'Please create at least one entity before creating a contract.',
                     btnLabel: 'Go to Add Entity',
                     route: 'AddEntity'
                 });
             }
+
+            // 3. Party Check
             if (!parties || parties.length < 2) {
                 missing.push({
                     type: 'Party',
                     label: 'Insufficient Parties',
-                    desc: 'A contract requires at least two parties. Please add more parties.',
+                    desc: `You need at least 2 active parties to create a contract. Currently, you have ${parties ? parties.length : 0} active parties.`,
                     btnLabel: 'Go to Add Party',
                     route: 'AddParty'
+                });
+            }
+
+            // 4. Commodity Check
+            if (!categories || categories.length < 1) {
+                missing.push({
+                    type: 'Commodity',
+                    label: 'No Commodities Found',
+                    desc: 'Please create at least one commodity before creating a contract.',
+                    btnLabel: 'Go to Add Commodity',
+                    route: 'AddCommodity'
                 });
             }
 
@@ -831,7 +857,7 @@ const CreateNewContract = () => {
                 setShowPrerequisiteModal(false);
             }
         }
-    }, [entities, parties, entitiesLoading, partiesLoading]);
+    }, [entities, parties, categories, authUser, entitiesLoading, partiesLoading, commodityLoading]);
 
     const navigateToPrereq = (route) => {
         setShowPrerequisiteModal(false);
@@ -1670,40 +1696,69 @@ const CreateNewContract = () => {
                             </Text>
                         </View>
 
-                        <View style={{ marginBottom: 20 }}>
+                        <ScrollView style={{ marginBottom: 20, maxHeight: 400 }}>
                             {missingItems.map((item, index) => (
                                 <View key={index} style={{
                                     marginBottom: 15,
-                                    padding: 15,
-                                    borderRadius: SIZES.radius,
+                                    padding: 20,
+                                    borderRadius: 16, // Slightly more rounded
                                     borderWidth: 1,
-                                    borderColor: COLORS.borderColor,
-                                    backgroundColor: COLORS.input
+                                    borderColor: 'rgba(254, 68, 135, 0.1)', // Subtle primary border
+                                    backgroundColor: '#FFF5F8', // Beautiful subtle pink background
+                                    // Soft colored shadow
+                                    shadowColor: COLORS.primary,
+                                    shadowOffset: { width: 0, height: 4 },
+                                    shadowOpacity: 0.08,
+                                    shadowRadius: 12,
+                                    elevation: 3,
                                 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 5 }}>
-                                        <Feather name={item.type === 'Entity' ? 'briefcase' : 'users'} size={18} color={COLORS.title} style={{ marginRight: 10 }} />
-                                        <Text style={{ ...FONTS.h6, color: COLORS.title }}>{item.label}</Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                                        <View style={{
+                                            padding: 8,
+                                            borderRadius: 8,
+                                            backgroundColor: COLORS.white,
+                                            marginRight: 12
+                                        }}>
+                                            <Feather
+                                                name={item.type === 'Profile' ? 'user' : item.type === 'Entity' ? 'briefcase' : item.type === 'Party' ? 'users' : 'box'}
+                                                size={20}
+                                                color={COLORS.primary}
+                                            />
+                                        </View>
+                                        <Text style={{ ...FONTS.h6, color: COLORS.title, fontSize: 16 }}>{item.label}</Text>
                                     </View>
-                                    <Text style={{ ...FONTS.fontSm, color: COLORS.text, marginBottom: 12, marginLeft: 28 }}>
+
+                                    <Text style={{
+                                        ...FONTS.font,
+                                        color: COLORS.text,
+                                        marginBottom: 18,
+                                        lineHeight: 22,
+                                        fontSize: 13,
+                                        opacity: 0.8
+                                    }}>
                                         {item.desc}
                                     </Text>
+
                                     <TouchableOpacity
                                         onPress={() => navigateToPrereq(item.route)}
                                         style={{
                                             backgroundColor: COLORS.white,
-                                            borderWidth: 1,
-                                            borderColor: COLORS.primary,
-                                            borderRadius: SIZES.radius_sm,
-                                            paddingVertical: 8,
+                                            borderRadius: 12,
+                                            paddingVertical: 12,
                                             alignItems: 'center',
-                                            marginLeft: 28
+                                            width: '100%',
+                                            shadowColor: "rgba(0,0,0,0.05)",
+                                            shadowOffset: { width: 0, height: 2 },
+                                            shadowOpacity: 1,
+                                            shadowRadius: 4,
+                                            elevation: 1
                                         }}
                                     >
-                                        <Text style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '600' }}>{item.btnLabel}</Text>
+                                        <Text style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '700' }}>{item.btnLabel}</Text>
                                     </TouchableOpacity>
                                 </View>
                             ))}
-                        </View>
+                        </ScrollView>
 
                         <CustomButton
                             title="Go Back"

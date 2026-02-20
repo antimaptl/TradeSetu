@@ -11,5 +11,10 @@ import { ENTITY_ENDPOINTS } from '../../../../constants/apiEndpoints';
  * @returns {Promise} Response with created entity
  */
 export const addEntityApi = (entityData) => {
-  return axiosInstance.post(ENTITY_ENDPOINTS.ADD_ENTITY, entityData);
+  // Remove empty optional fields to avoid unique constraint violations
+  const cleanedData = { ...entityData };
+  if (!cleanedData.gst_number) delete cleanedData.gst_number;
+  if (!cleanedData.email_id) delete cleanedData.email_id;
+
+  return axiosInstance.post(ENTITY_ENDPOINTS.ADD_ENTITY, cleanedData);
 };

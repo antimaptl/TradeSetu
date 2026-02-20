@@ -114,15 +114,12 @@ const AddEntity = (props) => {
             Alert.alert('Validation Error', 'Please select Register As');
             return;
         }
-        if (!gstin.trim()) {
-            Alert.alert('Validation Error', 'Please enter GSTIN number');
-            return;
-        }
-
-        // GST validation
-        if (!validateGST(gstin.trim())) {
-            Alert.alert('Validation Error', 'Invalid GST format. Expected format: 22ABCDE1234F1Z5');
-            return;
+        if (gstin.trim()) {
+            // GST validation only if provided
+            if (!validateGST(gstin.trim())) {
+                Alert.alert('Validation Error', 'Invalid GST format. Expected format: 22ABCDE1234F1Z5');
+                return;
+            }
         }
 
         if (!pan.trim()) {
@@ -148,16 +145,14 @@ const AddEntity = (props) => {
             Alert.alert('Validation Error', 'Please enter address');
             return;
         }
-        if (!email.trim()) {
-            Alert.alert('Validation Error', 'Please enter email');
-            return;
-        }
-
-        // Email validation
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-            Alert.alert('Validation Error', 'Please enter a valid email');
-            return;
+        // Email is optional
+        if (email.trim()) {
+            // Email validation only if provided
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(email)) {
+                Alert.alert('Validation Error', 'Please enter a valid email');
+                return;
+            }
         }
 
         // Prepare payload
@@ -205,7 +200,7 @@ const AddEntity = (props) => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<FeatherIcon name="file-text" size={18} color={COLORS.success} />} label="GSTIN Number" />
                             <CustomInput
-                                placeholder="Enter GSTIN Number"
+                                placeholder="Enter GSTIN Number (Optional)"
                                 value={gstin}
                                 onChangeText={(text) => {
                                     const upperText = text.toUpperCase();
@@ -287,7 +282,7 @@ const AddEntity = (props) => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<FeatherIcon name="mail" size={18} color={COLORS.primary} />} label="Email Address" />
                             <CustomInput
-                                placeholder="Enter Email Address"
+                                placeholder="Enter Email Address (Optional)"
                                 value={email}
                                 onChangeText={setEmail}
                                 keyboardType="email-address"

@@ -2,11 +2,13 @@ import React from 'react';
 import { Image, Text, TouchableOpacity, View, ScrollView } from 'react-native';
 import { COLORS, FONTS, IMAGES } from '../constants/theme';
 import FeatherIcon from 'react-native-vector-icons/Feather';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { logoutRequest } from '../store/slices/auth/logout';
+import { useNavigation } from '@react-navigation/native';
 
 const CustomDrawer = ({ navigation }) => {
     const dispatch = useDispatch();
+    const { user } = useSelector((state) => state.auth);
 
     const [activeSubmenu, setActiveSubmenu] = React.useState('');
 
@@ -47,8 +49,30 @@ const CustomDrawer = ({ navigation }) => {
         },
         {
             icon: "truck",
-            name: "Loading and Unloading",
-            navigate: "LoadingAndUnloadingPage",
+            name: "Update Loading",
+            navigate: "UpdateLoading",
+        },
+        {
+            icon: "refresh-cw",
+            name: "Update Unloading",
+            submenu: [
+                {
+                    name: "Pre Unloading Details",
+                    navigate: "PreUnloadingDetails",
+                },
+                {
+                    name: "Interim Quality Report",
+                    navigate: "InterimUnloadingQualityReport",
+                },
+                {
+                    name: "Post Unloading Details",
+                    navigate: "PostUnloadingDetails",
+                },
+                {
+                    name: "Reject Consignments",
+                    navigate: "RejectConsignments",
+                },
+            ]
         },
         {
             icon: "box",
@@ -213,8 +237,8 @@ const CustomDrawer = ({ navigation }) => {
                     <View
                         style={{ flex: 1 }}
                     >
-                        <Text style={{ ...FONTS.h6, color: COLORS.title, top: 2 }}>Olivia Johanson</Text>
-                        <Text style={{ ...FONTS.font, color: 'rgba(0,0,0,.6)' }}>oliviajon@mail.com</Text>
+                        <Text style={{ ...FONTS.h6, color: COLORS.title, top: 2 }}>{user?.name || user?.username || 'TradeSetu User'}</Text>
+                        <Text style={{ ...FONTS.font, color: 'rgba(0,0,0,.6)' }}>{user?.email || user?.mobile || ''}</Text>
                     </View>
                 </View>
 

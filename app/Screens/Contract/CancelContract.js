@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import {
     StyleSheet,
     Text,
@@ -13,7 +14,9 @@ import {
     Animated,
     Dimensions,
     Easing,
-    TextInput
+    TextInput,
+    ActivityIndicator,
+    Alert
 } from 'react-native';
 import { GlobalStyleSheet } from '../../constants/StyleSheet';
 import Header from '../../layout/Header';
@@ -24,6 +27,9 @@ import FeatherIcon from "react-native-vector-icons/Feather";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import ButtonLight from '../../components/Button/ButtonLight';
 import ButtonOutline from '../../components/Button/ButtonOutline';
+import { useDispatch, useSelector } from 'react-redux';
+import { getAllContractsRequest } from '../../store/slices/contract/allContract/allContractSlice';
+import { cancelContractRequest, resetCancelContract } from '../../store/slices/contract/cancelContract/cancelContractSlice';
 
 const LabelWithIcon = ({ icon, label }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
@@ -35,6 +41,11 @@ const LabelWithIcon = ({ icon, label }) => (
 const { width } = Dimensions.get('window');
 
 const CancelContract = (props) => {
+    const navigation = useNavigation();
+
+    const dispatch = useDispatch();
+    const { contracts, isLoading, error } = useSelector(state => state.allContract);
+    const { isCancelling, cancelSuccess, cancelError } = useSelector(state => state.cancelContract);
 
     // --- State ---
     const [contractNo, setContractNo] = useState('');
@@ -60,41 +71,81 @@ const CancelContract = (props) => {
     const slideAnim = useRef(new Animated.Value(width)).current;
 
     // Cancellation Form Data
-    const [hasCancellationAmount, setHasCancellationAmount] = useState('Yes'); // Default 'Yes' based on image
+    const [hasCancellationAmount, setHasCancellationAmount] = useState('Yes');
     const [cancellationAmount, setCancellationAmount] = useState('');
     const [payableBy, setPayableBy] = useState('');
 
-    // Search Results
-    const [results, setResults] = useState([]);
-    const [searched, setSearched] = useState(false);
+    // Search Trigger
+    const [isSearchTriggered, setIsSearchTriggered] = useState(false);
 
-    // --- Mock Data ---
-    const sellerList = [{ title: 'Alpha Traders' }, { title: 'Global Exports' }, { title: 'Agri Corp' }];
-    const buyerList = [{ title: 'Beta Solutions' }, { title: 'Fresh Foods' }, { title: 'Mega Mart' }];
-    const commodityList = [{ title: 'Wheat' }, { title: 'Rice' }, { title: 'Sugar' }, { title: 'Cotton' }];
+    // Initial Load
+    useEffect(() => {
+        dispatch(getAllContractsRequest());
+    }, [dispatch]);
 
-    const mockResults = [
-        {
-            id: 'CON-2025-001',
-            buyer: 'Beta Solutions',
-            seller: 'Alpha Traders',
-            commodity: 'Wheat',
-            volume: '100 MT',
-            price: '₹ 22,000/MT',
-            period: '10 Jan - 20 Jan',
-            status: 'Active'
-        },
-        {
-            id: 'CON-2025-005',
-            buyer: 'Fresh Foods',
-            seller: 'Global Exports',
-            commodity: 'Rice',
-            volume: '50 MT',
-            price: '₹ 35,000/MT',
-            period: '15 Jan - 25 Jan',
-            status: 'Active'
-        },
-    ];
+    // Handle Cancel Success/Error
+    useEffect(() => {
+        if (cancelSuccess) {
+            Alert.alert('Success', 'Contract cancelled successfully', [
+                {
+                    text: 'OK',
+                    onPress: () => {
+                        dispatch(resetCancelContract());
+                        handleCloseCancelModal();
+                        dispatch(getAllContractsRequest()); // Refresh list
+                    }
+                }
+            ]);
+        }
+
+        if (cancelError) {
+            Alert.alert('Error', cancelError || 'Failed to cancel contract');
+            dispatch(resetCancelContract());
+        }
+    }, [cancelSuccess, cancelError, dispatch]);
+
+    // --- Filters ---
+
+    // Derived Options for Dropdowns (Unique values from contracts)
+    const options = useMemo(() => {
+        const sellers = [...new Set(contracts.map(c => c.seller_name || c.seller))].filter(Boolean).map(s => ({ title: s }));
+        const buyers = [...new Set(contracts.map(c => c.buyer_name || c.buyer))].filter(Boolean).map(b => ({ title: b }));
+        const commodities = [...new Set(contracts.map(c => c.commodity_name || c.commodity || (c.commodityDetails?.[0]?.commodity_name)))].filter(Boolean).map(c => ({ title: c }));
+        return { sellers, buyers, commodities };
+    }, [contracts]);
+
+    // Filtering Logic
+    const filteredResults = useMemo(() => {
+        // Show all if not searching, or show none? "Dynamic data la lo" -> usually implies populating the list initially.
+        return contracts.filter(item => {
+            const itemNo = (item.contract_number || item.id || '').toString().toLowerCase();
+            const itemSeller = (item.seller_name || item.seller || '').toLowerCase();
+            const itemBuyer = (item.buyer_name || item.buyer || '').toLowerCase();
+            const itemCommodity0 = (item.commodity_name || item.commodity || (item.commodityDetails?.[0]?.commodity_name) || '').toLowerCase();
+            const itemCommodity = itemCommodity0;
+            const itemPrice = (item.price || item.commodityDetails?.[0]?.price || '').toString();
+
+            // Check filters
+            if (contractNo && !itemNo.includes(contractNo.toLowerCase())) return false;
+            if (seller && !itemSeller.includes(seller.toLowerCase())) return false;
+            if (buyer && !itemBuyer.includes(buyer.toLowerCase())) return false;
+            if (commodity && !itemCommodity.includes(commodity.toLowerCase())) return false;
+            if (price && !itemPrice.includes(price)) return false;
+
+            // Date Range
+            if (startDate || endDate) {
+                const itemDate = new Date(item.created_at || item.createdAt);
+                if (startDate && itemDate < new Date(startDate)) return false;
+                if (endDate && itemDate > new Date(endDate)) return false;
+            }
+
+            // Exclude non-active contracts (Amend/Cancel should only be for active contracts as per user request)
+            if (item.status && item.status.toLowerCase() !== 'active') return false;
+
+            return true;
+        });
+    }, [contracts, contractNo, seller, buyer, commodity, price, startDate, endDate]);
+
 
     // --- Handlers ---
 
@@ -131,9 +182,9 @@ const CancelContract = (props) => {
     };
 
     const getDropdownData = () => {
-        if (activeDropdown === 'seller') return sellerList;
-        if (activeDropdown === 'buyer') return buyerList;
-        if (activeDropdown === 'commodity') return commodityList;
+        if (activeDropdown === 'seller') return options.sellers;
+        if (activeDropdown === 'buyer') return options.buyers;
+        if (activeDropdown === 'commodity') return options.commodities;
         return [];
     };
 
@@ -146,9 +197,7 @@ const CancelContract = (props) => {
 
     // Actions
     const handleSearch = () => {
-        // Simulate search
-        setResults(mockResults);
-        setSearched(true);
+        setIsSearchTriggered(true);
     };
 
     const handleClear = () => {
@@ -159,104 +208,123 @@ const CancelContract = (props) => {
         setCommodity('');
         setStartDate(null);
         setEndDate(null);
-        setResults([]);
-        setSearched(false);
+        setIsSearchTriggered(false);
+        dispatch(getAllContractsRequest()); // Re-fetch to be sure
     };
 
     // --- Cancellation Modal Logic ---
     const handleOpenCancelModal = (contract) => {
         setSelectedContract(contract);
-        setHasCancellationAmount('Yes'); // Default per image
+        setHasCancellationAmount('Yes');
         setCancellationAmount('');
         setPayableBy('');
-
         setCancelModalVisible(true);
-        Animated.timing(slideAnim, {
-            toValue: 0,
-            duration: 400,
-            useNativeDriver: true,
-            easing: Easing.out(Easing.ease),
-        }).start();
     }
 
     const handleCloseCancelModal = () => {
-        Animated.timing(slideAnim, {
-            toValue: width,
-            duration: 300,
-            useNativeDriver: true,
-            easing: Easing.in(Easing.ease),
-        }).start(() => {
-            setCancelModalVisible(false);
-            setSelectedContract(null);
-        });
+        setCancelModalVisible(false);
+        setSelectedContract(null);
     }
 
     const handleSubmitCancellation = () => {
-        handleCloseCancelModal();
-        alert("Contract Cancellation Submitted!");
+        console.log("------- Submit Cancellation Pressed -------");
+        console.log("Selected Contract:", JSON.stringify(selectedContract, null, 2));
+
+        if (selectedContract && selectedContract.id) {
+            const contractId = selectedContract.id;
+            console.log("Contract ID:", contractId);
+
+            // Construct payload based on screenshot structure
+            const cancelData = {
+                cancellation_payable: hasCancellationAmount, // "Yes" or "No"
+                cancellation_amount: (hasCancellationAmount === 'Yes' && cancellationAmount) ? cancellationAmount : null,
+                payable_by: (hasCancellationAmount === 'Yes' && payableBy) ? payableBy : null
+            };
+
+            console.log("Cancellation Data Payload:", JSON.stringify(cancelData, null, 2));
+
+            dispatch(cancelContractRequest({ id: contractId, data: cancelData }));
+        } else {
+            console.error("ERROR: selectedContract OR selectedContract.id is INVALID");
+            Alert.alert("Error", "Invalid contract data. Cannot cancel.");
+        }
     }
 
 
-    const renderResultItem = ({ item }) => (
-        <View style={[GlobalStyleSheet.card, GlobalStyleSheet.shadow, { marginBottom: 15, paddingHorizontal: 15, paddingVertical: 15 }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.borderColor }}>
-                <Text style={{ ...FONTS.h6, color: COLORS.title, fontSize: 16 }}>{item.id}</Text>
-                <View style={{ backgroundColor: COLORS.successLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}>
-                    <Text style={{ ...FONTS.fontXs, color: COLORS.success, fontWeight: '700' }}>{item.status.toUpperCase()}</Text>
+    const renderResultItem = ({ item }) => {
+        const contractId = item.contract_number || item.id;
+        const status = item.status || 'Active';
+        const buyerName = item.buyer_name || item.buyer || '-';
+        const sellerName = item.seller_name || item.seller || '-';
+        const commodityName = item.commodity_name || (item.commodityDetails?.[0]?.commodity_name) || item.commodity || '-';
+        const volume = item.quantity ? `${item.quantity} ${item.quantity_unit || ''}` : (item.commodityDetails?.[0]?.quantity ? `${item.commodityDetails[0].quantity} ${item.commodityDetails[0].quantity_unit}` : '-');
+        const priceVal = item.price ? `₹ ${item.price}/${item.price_unit || ''}` : (item.commodityDetails?.[0]?.price ? `₹ ${item.commodityDetails[0].price}/${item.commodityDetails[0].price_unit}` : '-');
+        const period = (item.delivery_period_from && item.delivery_period_to)
+            ? `${item.delivery_period_from.split('T')[0]} - ${item.delivery_period_to.split('T')[0]}`
+            : '-';
+
+        return (
+            <View style={[GlobalStyleSheet.card, GlobalStyleSheet.shadow, { marginBottom: 15, paddingHorizontal: 15, paddingVertical: 15 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.borderColor }}>
+                    <Text style={{ ...FONTS.h6, color: COLORS.title, fontSize: 16 }}>{contractId}</Text>
+                    <View style={{ backgroundColor: status === 'active' || status === 'Active' ? COLORS.successLight : COLORS.dangerLight, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}>
+                        <Text style={{ ...FONTS.fontXs, color: status === 'active' || status === 'Active' ? COLORS.success : COLORS.danger, fontWeight: '700' }}>{status.toUpperCase()}</Text>
+                    </View>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Buyer:</Text>
+                        <Text style={styles.detailValue}>{buyerName}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Seller:</Text>
+                        <Text style={styles.detailValue}>{sellerName}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Commodity:</Text>
+                        <Text style={styles.detailValue}>{commodityName}</Text>
+                    </View>
+
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Volume:</Text>
+                        <Text style={styles.detailValue}>{volume}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Price:</Text>
+                        <Text style={styles.detailValue}>{priceVal}</Text>
+                    </View>
+                    <View style={styles.detailRow}>
+                        <Text style={styles.detailLabel}>Period:</Text>
+                        <Text style={styles.detailValue}>{period}</Text>
+                    </View>
+                </View>
+
+                {/* Actions */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, gap: 10, borderTopWidth: 1, borderTopColor: COLORS.borderColor, paddingTop: 10 }}>
+
+                    <View style={{ width: 100, }}>
+                        <ButtonOutline
+                            title="View"
+                            color={COLORS.text}
+                            onPress={() => navigation.navigate('ContractDetails', { contractId: item.id || item.contract_id })}
+                            style={{ paddingVertical: 8, borderColor: COLORS.borderColor }}
+                            textStyle={{ color: COLORS.text }}
+                        />
+                    </View>
+                    <View style={{ width: 100 }}>
+                        <ButtonLight
+                            title="Cancel"
+                            color={COLORS.danger}
+                            onPress={() => handleOpenCancelModal(item)}
+                            style={{ paddingVertical: 8 }}
+                            disabled={status.toLowerCase() === 'cancelled' || isCancelling}
+                        />
+                    </View>
                 </View>
             </View>
-
-            <View style={{ gap: 8 }}>
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Buyer:</Text>
-                    <Text style={styles.detailValue}>{item.buyer}</Text>
-                </View>
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Seller:</Text>
-                    <Text style={styles.detailValue}>{item.seller}</Text>
-                </View>
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Commodity:</Text>
-                    <Text style={styles.detailValue}>{item.commodity}</Text>
-                </View>
-
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Volume:</Text>
-                    <Text style={styles.detailValue}>{item.volume}</Text>
-                </View>
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Price:</Text>
-                    <Text style={styles.detailValue}>{item.price}</Text>
-                </View>
-                <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Period:</Text>
-                    <Text style={styles.detailValue}>{item.period}</Text>
-                </View>
-            </View>
-
-            {/* Actions */}
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, gap: 10, borderTopWidth: 1, borderTopColor: COLORS.borderColor, paddingTop: 10 }}>
-
-                <View style={{ width: 100, }}>
-                    <ButtonOutline
-                        title="View"
-                        color={COLORS.text}
-                        onPress={() => { }} // Placeholder
-                        style={{ paddingVertical: 8, borderColor: COLORS.borderColor }}
-                        textStyle={{ color: COLORS.text }}
-                    />
-                </View>
-                <View style={{ width: 100 }}>
-                    <ButtonLight
-                        title="Cancel"
-                        color={COLORS.danger}
-                        onPress={() => handleOpenCancelModal(item)}
-                        style={{ paddingVertical: 8 }}
-                    />
-                </View>
-            </View>
-        </View>
-    );
+        );
+    }
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.backgroundColor }}>
@@ -373,21 +441,25 @@ const CancelContract = (props) => {
                 </View>
 
                 {/* Results Section */}
-                {searched && (
-                    <View>
-                        <Text style={{ ...FONTS.h6, marginBottom: 15, color: COLORS.title }}>Search Results ({results.length})</Text>
-                        {results.map((item, index) => (
+                <View>
+                    <Text style={{ ...FONTS.h6, marginBottom: 15, color: COLORS.title }}>
+                        {isSearchTriggered ? `Search Results (${filteredResults.length})` : `All Contracts (${filteredResults.length})`}
+                    </Text>
+
+                    {isLoading ? (
+                        <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
+                    ) : filteredResults.length === 0 ? (
+                        <View style={{ alignItems: 'center', marginTop: 20 }}>
+                            <Text style={{ ...FONTS.font, color: COLORS.text }}>No contracts found.</Text>
+                        </View>
+                    ) : (
+                        filteredResults.map((item, index) => (
                             <View key={index}>
                                 {renderResultItem({ item })}
                             </View>
-                        ))}
-                        {results.length === 0 && (
-                            <View style={{ alignItems: 'center', marginTop: 20 }}>
-                                <Text style={{ ...FONTS.font, color: COLORS.text }}>No contracts found.</Text>
-                            </View>
-                        )}
-                    </View>
-                )}
+                        ))
+                    )}
+                </View>
 
             </ScrollView>
 
@@ -448,7 +520,6 @@ const CancelContract = (props) => {
                         backgroundColor: COLORS.white,
                         borderRadius: 24,
                         padding: 25,
-                        transform: [{ translateX: slideAnim }],
                         shadowColor: "#000",
                         shadowOffset: { width: 0, height: 10 },
                         shadowOpacity: 0.25,
@@ -459,13 +530,11 @@ const CancelContract = (props) => {
                         <ScrollView showsVerticalScrollIndicator={false}>
                             {/* Modal Header */}
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>Amend Cancellation – {selectedContract?.id}</Text>
+                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>Cancel Contract – {selectedContract?.contract_number || selectedContract?.id}</Text>
                                 <TouchableOpacity onPress={handleCloseCancelModal} style={{ height: 36, width: 36, borderRadius: 18, backgroundColor: COLORS.background, alignItems: 'center', justifyContent: 'center' }}>
                                     <FeatherIcon name="x" size={20} color={COLORS.title} />
                                 </TouchableOpacity>
                             </View>
-
-                            {/* No header separator in image, simple white card feel, but I will keep clean spacing */}
 
                             {/* Questions - Radio Buttons */}
                             <View style={{ marginBottom: 20 }}>
@@ -541,9 +610,10 @@ const CancelContract = (props) => {
                                         gap: 8,
                                     }}
                                     onPress={handleSubmitCancellation}
+                                    disabled={isCancelling}
                                 >
-                                    <FeatherIcon name="check" size={16} color={COLORS.white} />
-                                    <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.white }}>Submit Cancellation</Text>
+                                    {isCancelling ? <ActivityIndicator size="small" color={COLORS.white} /> : <FeatherIcon name="check" size={16} color={COLORS.white} />}
+                                    <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.white }}>{isCancelling ? "Processing..." : "Submit Cancellation"}</Text>
                                 </TouchableOpacity>
 
                                 {/* Cancel Button (Dark Gray) */}
@@ -559,6 +629,7 @@ const CancelContract = (props) => {
                                         gap: 8,
                                     }}
                                     onPress={handleCloseCancelModal}
+                                    disabled={isCancelling}
                                 >
                                     <FeatherIcon name="x-circle" size={16} color={COLORS.primary} />
                                     <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.primary }}>Cancel</Text>

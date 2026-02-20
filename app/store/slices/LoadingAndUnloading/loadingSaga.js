@@ -1,28 +1,18 @@
 import { call, put, takeLatest } from 'redux-saga/effects';
-import { 
-  addContractLoadingApi,
+import {
   fetchContractsWithLoadingApi,
-  searchContractsApi
+  searchContractsApi,
+  createContractLoadingApi,
 } from '../../../services/api/LoadingAndUnloading/loadingApi';
 import {
-  addContractLoadingSuccess,
-  addContractLoadingFailure,
   fetchContractsWithLoadingSuccess,
   fetchContractsWithLoadingFailure,
   searchContractsSuccess,
   searchContractsFailure,
+  createContractLoadingSuccess,
+  createContractLoadingFailure,
 } from './loadingSlice';
 
-// Worker saga: Add contract loading
-function* addContractLoadingSaga(action) {
-  try {
-    const response = yield call(addContractLoadingApi, action.payload);
-    yield put(addContractLoadingSuccess(response));
-  } catch (error) {
-    const errorMessage = error.response?.data?.message || error.message || 'Failed to add contract loading';
-    yield put(addContractLoadingFailure(errorMessage));
-  }
-}
 
 // Worker saga: Fetch contracts with loading
 function* fetchContractsWithLoadingSaga() {
@@ -46,9 +36,20 @@ function* searchContractsSaga(action) {
   }
 }
 
+// Worker saga: Create contract loading
+function* createContractLoadingSaga(action) {
+  try {
+    const response = yield call(createContractLoadingApi, action.payload);
+    yield put(createContractLoadingSuccess(response));
+  } catch (error) {
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to create contract loading';
+    yield put(createContractLoadingFailure(errorMessage));
+  }
+}
+
 // Watcher saga
 export default function* loadingAndUnloadingWatcher() {
-  yield takeLatest('loadingAndUnloading/addContractLoadingRequest', addContractLoadingSaga);
   yield takeLatest('loadingAndUnloading/fetchContractsWithLoadingRequest', fetchContractsWithLoadingSaga);
   yield takeLatest('loadingAndUnloading/searchContractsRequest', searchContractsSaga);
+  // yield takeLatest('loadingAndUnloading/createContractLoadingRequest', createContractLoadingSaga); // Deprecated: Replaced by submitLoadingData thunk
 }

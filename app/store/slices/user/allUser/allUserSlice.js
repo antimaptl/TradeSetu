@@ -5,6 +5,7 @@ const initialState = {
   isLoading: false,
   error: null,
   success: false,
+  message: null,
 };
 
 const allUserSlice = createSlice({
@@ -38,6 +39,7 @@ const allUserSlice = createSlice({
       state.users = state.users.map(user =>
         user.id === action.payload.id ? action.payload : user
       );
+      state.message = 'User updated successfully';
       state.error = null;
     },
     updateUserFailure: (state, action) => {
@@ -52,6 +54,7 @@ const allUserSlice = createSlice({
     deleteUserSuccess: (state, action) => {
       state.isLoading = false;
       state.users = state.users.filter(user => user.id !== action.payload);
+      state.message = 'User deleted successfully';
       state.error = null;
     },
     deleteUserFailure: (state, action) => {
@@ -62,11 +65,16 @@ const allUserSlice = createSlice({
     clearAllUserError: (state) => {
       state.error = null;
     },
+    // Clear message
+    clearAllUserMessage: (state) => {
+      state.message = null;
+    },
     // Reset state
     resetAllUser: (state) => {
       state.isLoading = false;
       state.error = null;
       state.success = false;
+      state.message = null;
     },
   },
 });
@@ -82,6 +90,7 @@ export const {
   deleteUserSuccess,
   deleteUserFailure,
   clearAllUserError,
+  clearAllUserMessage,
   resetAllUser,
 } = allUserSlice.actions;
 

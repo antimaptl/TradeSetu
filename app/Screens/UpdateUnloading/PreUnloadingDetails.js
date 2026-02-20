@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -10,44 +10,113 @@ import {
     ScrollView,
     FlatList,
     Modal,
-    Image
+    Image,
+    ActivityIndicator,
+    Alert,
+    Platform
 } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import CustomButton from '../../components/CustomButton';
 import Icon from 'react-native-vector-icons/Feather';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import ImagePicker from 'react-native-image-crop-picker';
+import {
+    submitPreUnloadingDataRequest,
+    resetUnloadingState,
+    setSelectedLoadingRecord,
+    searchLoadingRecordsRequest
+} from '../../store/slices/LoadingAndUnloading/Unloading/unloadingSlice';
 
 const PreUnloadingDetails = ({ navigation }) => {
+    const dispatch = useDispatch();
+    const {
+        submitLoading,
+        success,
+        error,
+        currentUnloading,
+        searchLoading,
+        searchResults,
+        selectedLoadingRecord,
+        message
+    } = useSelector((state) => state.unloading);
+
     const [truckNumber, setTruckNumber] = useState('');
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [showPostSubmit, setShowPostSubmit] = useState(false);
     const [showVideoModal, setShowVideoModal] = useState(false);
-    // Removed isFocused from parent
 
-    // Mock Data
-    const truckSuggestions = ['TN 01 AB 1234', 'KA 05 CD 5678', 'MH 12 EF 9012'];
-
-    // Updated state to support array of files
+    // Form data state
     const [documents, setDocuments] = useState({
-        qualityReport: [],
-        weightTicket: [],
+        qualityReport: [], // This will be sent as pre_claim_quality_report
+        weightTicket: [],  // This will be sent as pre_claim_weight_scale_ticket
     });
-
-    // Separate state for video to handle it easily
+    const [remarks, setRemarks] = useState('');
     const [samplingVideo, setSamplingVideo] = useState(null);
 
+    useEffect(() => {
+        if (success) {
+            Alert.alert("Success", message || "Details submitted successfully", [
+                { text: "OK", onPress: () => setShowPostSubmit(true) }
+            ]);
+        }
+        if (error) {
+            Alert.alert("Error", typeof error === 'string' ? error : "Something went wrong");
+        }
+    }, [success, error, message]);
+
     const handleSearch = () => {
-        // Logic to search truck
-        console.log("Searching for:", truckNumber);
+        if (!truckNumber.trim()) return;
+        dispatch(searchLoadingRecordsRequest({ truck_no: truckNumber }));
+        setShowSuggestions(true);
+    };
+
+    const handleSelectRecord = (record) => {
+        dispatch(setSelectedLoadingRecord(record));
+        setTruckNumber(record.truck_no);
         setShowSuggestions(false);
     };
 
     const handleSubmit = () => {
-        // Logic to submit details
-        console.log("Submitting:", documents, samplingVideo);
-        setShowPostSubmit(true);
+        console.log("--- SUBMISSION START ---");
+        if (!selectedLoadingRecord) {
+            console.log("Error: No record selected");
+            Alert.alert("Error", "Please search and select a truck first");
+            return;
+        }
+
+        if (documents.qualityReport.length === 0) {
+            console.log("Error: No quality report");
+            Alert.alert("Error", "Please upload at least one quality report");
+            return;
+        }
+
+        // Prepare main unloading record data
+        const mainData = {
+            contract_loading_id: selectedLoadingRecord.id, // ID from Search result
+            contract_number: selectedLoadingRecord.contract_number,
+            contract_id: selectedLoadingRecord.contract_id,
+            invoice_id: selectedLoadingRecord.invoice_id,
+            unloading_status: "pending"
+        };
+        console.log("Main Record Data:", mainData);
+
+        // Prepare detail data (Pre-Unloading)
+        const formData = new FormData();
+
+        if (documents.qualityReport.length > 0) {
+            console.log("Adding quality report:", documents.qualityReport[0].name);
+            formData.append('pre_claim_quality_report', documents.qualityReport[0]);
+        }
+        if (documents.weightTicket.length > 0) {
+            console.log("Adding weight ticket:", documents.weightTicket[0].name);
+            formData.append('pre_claim_weight_scale_ticket', documents.weightTicket[0]);
+        }
+
+        console.log("Final FormData Parts:", formData._parts);
+        console.log("Dispatching submitPreUnloadingDataRequest (Saga)...");
+        dispatch(submitPreUnloadingDataRequest({ mainData, detailData: formData }));
     };
 
     // --- Media Handlers ---
@@ -68,18 +137,23 @@ const PreUnloadingDetails = ({ navigation }) => {
                     multiple: true,
                     maxFiles: 5,
                     mediaType: 'photo',
-                    cropping: false, // Cropping not supported with multiple selection
+                    cropping: false,
                     compressImageQuality: 0.8,
                 });
             }
 
             if (result) {
                 const newFiles = Array.isArray(result) ? result : [result];
-                const formattedFiles = newFiles.map(file => ({
-                    uri: file.path,
-                    type: file.mime,
-                    name: file.filename || `image_${Date.now()}.jpg`,
-                }));
+                const formattedFiles = newFiles.map(file => {
+                    const uri = Platform.OS === 'android' && !file.path.startsWith('file://')
+                        ? `file://${file.path}`
+                        : file.path;
+                    return {
+                        uri: uri,
+                        type: file.mime,
+                        name: file.filename || `image_${Date.now()}.jpg`,
+                    };
+                });
 
                 setDocuments(prev => ({
                     ...prev,
@@ -88,9 +162,6 @@ const PreUnloadingDetails = ({ navigation }) => {
             }
         } catch (error) {
             console.log("ImagePicker Error:", error);
-            if (error.code !== 'E_PICKER_CANCELLED') {
-                // Alert.alert("Error", error.message);
-            }
         }
     };
 
@@ -109,13 +180,14 @@ const PreUnloadingDetails = ({ navigation }) => {
             }
 
             if (result) {
+                const uri = Platform.OS === 'android' && !result.path.startsWith('file://')
+                    ? `file://${result.path}`
+                    : result.path;
                 setSamplingVideo({
-                    uri: result.path,
+                    uri: uri,
                     type: result.mime,
                     name: `video_${Date.now()}.mp4`,
                 });
-                // Optionally close modal if successful
-                // setShowVideoModal(false); 
             }
         } catch (error) {
             console.log("VideoPicker Error:", error);
@@ -139,7 +211,10 @@ const PreUnloadingDetails = ({ navigation }) => {
 
     const renderHeader = () => (
         <View style={styles.header}>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+            <TouchableOpacity onPress={() => {
+                dispatch(resetUnloadingState());
+                navigation.goBack();
+            }} style={styles.backButton}>
                 <Ionicons name="arrow-back" size={24} color={COLORS.title} />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Pre-Unloading Details</Text>
@@ -153,25 +228,51 @@ const PreUnloadingDetails = ({ navigation }) => {
                 value={truckNumber}
                 onChangeText={(text) => {
                     setTruckNumber(text);
-                    setShowSuggestions(true);
                 }}
                 onSearch={handleSearch}
+                loading={searchLoading}
             />
 
-            {showSuggestions && truckNumber.length > 0 && (
+            {showSuggestions && searchResults?.length > 0 && (
                 <View style={styles.suggestionsList}>
-                    {truckSuggestions.map((truck, index) => (
+                    {searchResults.map((record, index) => (
                         <TouchableOpacity
                             key={index}
                             style={styles.suggestionItem}
-                            onPress={() => {
-                                setTruckNumber(truck);
-                                setShowSuggestions(false);
-                            }}
+                            onPress={() => handleSelectRecord(record)}
                         >
-                            <Text style={styles.suggestionText}>{truck}</Text>
+                            <Icon name="truck" size={18} color={COLORS.primary} />
+                            <View style={{ marginLeft: 15 }}>
+                                <Text style={styles.suggestionText}>{record.truck_no}</Text>
+                                <Text style={{ ...FONTS.fontSm, color: COLORS.label }}>{record.contract_number}</Text>
+                            </View>
                         </TouchableOpacity>
                     ))}
+                </View>
+            )}
+
+            {selectedLoadingRecord && (
+                <View style={styles.selectedRecordCard}>
+                    <View style={styles.recordHeader}>
+                        <Icon name="check-circle" size={20} color={COLORS.success} />
+                        <Text style={styles.recordTitle}>Selected Record</Text>
+                    </View>
+                    <View style={styles.recordDetails}>
+                        <View style={styles.detailRow}>
+                            <Text style={styles.detailLabel}>Contract:</Text>
+                            <Text style={styles.detailValue}>{selectedLoadingRecord.contract_number}</Text>
+                        </View>
+                        <View style={styles.detailRow}>
+                            <Text style={styles.detailLabel}>Truck No:</Text>
+                            <Text style={styles.detailValue}>{selectedLoadingRecord.truck_no}</Text>
+                        </View>
+                        <View style={styles.detailRow}>
+                            <Text style={styles.detailLabel}>Commodity:</Text>
+                            <Text style={styles.detailValue}>
+                                {selectedLoadingRecord.loadingCommodityDetails?.[0]?.category?.category_name || 'N/A'}
+                            </Text>
+                        </View>
+                    </View>
                 </View>
             )}
         </View>
@@ -187,7 +288,6 @@ const PreUnloadingDetails = ({ navigation }) => {
                     <Text style={{ ...FONTS.fontSm, color: COLORS.label }}>{files.length} items</Text>
                 </View>
 
-                {/* Preview Section */}
                 {files.length > 0 && (
                     <View style={styles.previewContainer}>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -210,12 +310,7 @@ const PreUnloadingDetails = ({ navigation }) => {
                     <TouchableOpacity
                         style={[styles.uploadBtn, {
                             backgroundColor: COLORS.primaryLight,
-                            borderWidth: 0,
-                            shadowColor: COLORS.primary,
-                            shadowOffset: { width: 0, height: 4 },
-                            shadowOpacity: 0.3,
-                            shadowRadius: 5,
-                            elevation: 6
+                            elevation: 2
                         }]}
                         onPress={() => handlePickImage(key, true)}
                     >
@@ -236,6 +331,12 @@ const PreUnloadingDetails = ({ navigation }) => {
 
     const renderPostSubmitOptions = () => (
         <View>
+            <View style={styles.successMessage}>
+                <Icon name="check-circle" size={60} color={COLORS.success} />
+                <Text style={styles.successTitle}>Submitted Successfully!</Text>
+                <Text style={styles.successDesc}>The pre-unloading inspection details have been recorded.</Text>
+            </View>
+
             <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Next Actions</Text>
             <TouchableOpacity style={styles.actionCard} onPress={() => setShowVideoModal(true)}>
                 <View style={styles.actionIcon}>
@@ -259,13 +360,13 @@ const PreUnloadingDetails = ({ navigation }) => {
                 <Icon name="chevron-right" size={24} color={COLORS.label} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionCard}>
+            <TouchableOpacity style={styles.actionCard} onPress={() => navigation.navigate('InterimUnloadingQualityReport')}>
                 <View style={[styles.actionIcon, { backgroundColor: COLORS.success }]}>
-                    <Icon name="check-circle" size={24} color={COLORS.white} />
+                    <Icon name="activity" size={24} color={COLORS.white} />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.actionTitle}>Accept Pre-loading Reports</Text>
-                    <Text style={styles.actionDesc}>Proceed without further check</Text>
+                    <Text style={styles.actionTitle}>Start Interim Quality Check</Text>
+                    <Text style={styles.actionDesc}>Begin unloading process</Text>
                 </View>
                 <Icon name="chevron-right" size={24} color={COLORS.label} />
             </TouchableOpacity>
@@ -280,16 +381,25 @@ const PreUnloadingDetails = ({ navigation }) => {
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
             >
-                {renderTruckSearch()}
-
                 {!showPostSubmit ? (
                     <>
-                        {renderUploadCard("Pre-claim Quality Report", "qualityReport")}
-                        {renderUploadCard("Pre-claim Weight Scale Ticket", "weightTicket")}
+                        {renderTruckSearch()}
 
-                        <View style={{ marginTop: 25, marginBottom: 40 }}>
-                            <CustomButton title="Submit Details" onPress={handleSubmit} />
-                        </View>
+                        {selectedLoadingRecord && (
+                            <>
+                                {renderUploadCard("Pre-claim Quality Report", "qualityReport")}
+                                {renderUploadCard("Pre-claim Weight Scale Ticket", "weightTicket")}
+
+
+                                <View style={{ marginTop: 10, marginBottom: 40 }}>
+                                    <CustomButton
+                                        title="Submit Details"
+                                        onPress={handleSubmit}
+                                        loading={submitLoading}
+                                    />
+                                </View>
+                            </>
+                        )}
                     </>
                 ) : (
                     renderPostSubmitOptions()
@@ -297,7 +407,7 @@ const PreUnloadingDetails = ({ navigation }) => {
 
             </ScrollView>
 
-            {/* Video Modal */}
+            {/* Video Modal remains similar but could be updated to dispatch independent update API */}
             <Modal
                 visible={showVideoModal}
                 transparent={true}
@@ -349,39 +459,41 @@ const PreUnloadingDetails = ({ navigation }) => {
                         <CustomButton
                             title={samplingVideo ? "Upload & Submit" : "Skip & Submit"}
                             onPress={() => setShowVideoModal(false)}
-                            disabled={false} // Always enabled to allow skip or submit
                         />
                     </View>
                 </View>
             </Modal>
-
         </SafeAreaView>
     );
 };
 
-// Extracted Component to isolate focus state and prevent parent re-renders
-const TruckSearchInput = ({ value, onChangeText, onSearch }) => {
+const TruckSearchInput = ({ value, onChangeText, onSearch, loading }) => {
     const [isFocused, setIsFocused] = useState(false);
 
     return (
         <View style={styles.searchContainer}>
             <View style={[
                 styles.inputWrapper,
-                styles.inputWrapperFocused
+                isFocused && styles.inputWrapperFocused
             ]}>
                 <Icon name="search" size={20} color={isFocused ? COLORS.primary : COLORS.text} style={styles.searchIcon} />
                 <TextInput
                     style={styles.input}
                     placeholder="Enter Truck No"
-                    placeholderTextColor={COLORS.text}
+                    placeholderTextColor={COLORS.label}
                     value={value}
                     onFocus={() => setIsFocused(true)}
                     onBlur={() => setIsFocused(false)}
                     onChangeText={onChangeText}
+                    autoCapitalize="characters"
                 />
             </View>
-            <TouchableOpacity style={styles.searchBtn} onPress={onSearch}>
-                <Icon name="arrow-right" size={24} color={COLORS.white} />
+            <TouchableOpacity style={styles.searchBtn} onPress={onSearch} disabled={loading}>
+                {loading ? (
+                    <ActivityIndicator color={COLORS.white} />
+                ) : (
+                    <Icon name="arrow-right" size={24} color={COLORS.white} />
+                )}
             </TouchableOpacity>
         </View>
     );
@@ -398,10 +510,6 @@ const styles = StyleSheet.create({
         padding: 15,
         backgroundColor: COLORS.white,
         elevation: 2,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
     },
     backButton: {
         marginRight: 15,
@@ -450,11 +558,6 @@ const styles = StyleSheet.create({
     inputWrapperFocused: {
         borderColor: COLORS.primary,
         backgroundColor: COLORS.white,
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 8,
     },
     searchIcon: {
         marginRight: 10,
@@ -472,14 +575,10 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         justifyContent: 'center',
         alignItems: 'center',
-        shadowColor: COLORS.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
         elevation: 6,
     },
     suggestionsList: {
-        marginTop: 10,
+        marginTop: 15,
         borderTopWidth: 1,
         borderTopColor: '#F0F0F0',
     },
@@ -492,8 +591,43 @@ const styles = StyleSheet.create({
     },
     suggestionText: {
         ...FONTS.font,
-        color: COLORS.text,
+        color: COLORS.title,
+        fontWeight: '600',
+    },
+    selectedRecordCard: {
+        marginTop: 20,
+        backgroundColor: '#F0FDF4',
+        borderRadius: 12,
+        padding: 15,
+        borderWidth: 1,
+        borderColor: '#DCFCE7',
+    },
+    recordHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
+    },
+    recordTitle: {
+        ...FONTS.h6,
+        color: COLORS.success,
         marginLeft: 10,
+        fontWeight: '700',
+    },
+    recordDetails: {
+        gap: 8,
+    },
+    detailRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+    },
+    detailLabel: {
+        ...FONTS.fontSm,
+        color: COLORS.label,
+    },
+    detailValue: {
+        ...FONTS.fontSm,
+        color: COLORS.title,
+        fontWeight: '600',
     },
     uploadButtonsRow: {
         flexDirection: 'row',
@@ -514,6 +648,36 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: COLORS.text,
     },
+    remarksInput: {
+        backgroundColor: '#F9FAFB',
+        borderRadius: 12,
+        padding: 15,
+        ...FONTS.font,
+        color: COLORS.title,
+        textAlignVertical: 'top',
+        borderWidth: 1,
+        borderColor: '#EEE',
+    },
+    successMessage: {
+        alignItems: 'center',
+        padding: 30,
+        backgroundColor: COLORS.white,
+        borderRadius: 20,
+        marginBottom: 25,
+        elevation: 4,
+    },
+    successTitle: {
+        ...FONTS.h3,
+        color: COLORS.title,
+        marginTop: 15,
+        fontWeight: '700',
+    },
+    successDesc: {
+        ...FONTS.font,
+        color: COLORS.label,
+        textAlign: 'center',
+        marginTop: 10,
+    },
     sectionTitle: {
         ...FONTS.h5,
         color: COLORS.title,
@@ -527,13 +691,7 @@ const styles = StyleSheet.create({
         padding: 20,
         borderRadius: 16,
         marginBottom: 16,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
         elevation: 3,
-        borderWidth: 1,
-        borderColor: '#F5F5F5',
     },
     actionIcon: {
         height: 50,
@@ -604,12 +762,8 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         marginRight: 12,
         position: 'relative',
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
         backgroundColor: COLORS.white,
+        elevation: 3,
     },
     previewImage: {
         width: '100%',
@@ -628,7 +782,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         borderWidth: 2,
         borderColor: COLORS.white,
-        elevation: 2,
     },
     videoPreviewBox: {
         height: 160,

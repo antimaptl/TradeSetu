@@ -47,6 +47,39 @@ const AddUser = (props) => {
         dispatch(getAllEntitiesRequest());
     }, []);
 
+    // Prerequisite Check
+    const [showPrerequisiteModal, setShowPrerequisiteModal] = useState(false);
+    const [missingItems, setMissingItems] = useState([]);
+
+    useEffect(() => {
+        // Wait for a brief moment or check loading state if available to avoid flash
+        // For now, checking if entities is empty array after mount
+        if (entities !== undefined) {
+            const missing = [];
+            if (!entities || entities.length < 1) {
+                missing.push({
+                    type: 'Entity',
+                    label: 'No Entities Found',
+                    desc: 'To add a user, you first need to add at least one Entity to associate them with.',
+                    btnLabel: 'Go to Add Entity',
+                    route: 'AddEntity'
+                });
+            }
+
+            if (missing.length > 0) {
+                setMissingItems(missing);
+                setShowPrerequisiteModal(true);
+            } else {
+                setShowPrerequisiteModal(false);
+            }
+        }
+    }, [entities]);
+
+    const navigateToPrereq = (route) => {
+        setShowPrerequisiteModal(false);
+        props.navigation.navigate(route);
+    };
+
     // Handle success
     useEffect(() => {
         if (success) {
@@ -290,6 +323,121 @@ const AddUser = (props) => {
                         </View>
                     </View>
                 </TouchableWithoutFeedback>
+            </Modal>
+
+            {/* Prerequisites Modal */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={showPrerequisiteModal}
+                onRequestClose={() => {
+                    props.navigation.goBack();
+                }}
+            >
+                <View style={{
+                    flex: 1,
+                    backgroundColor: 'rgba(0,0,0,0.6)',
+                    justifyContent: 'center',
+                    padding: 20
+                }}>
+                    <View style={{
+                        backgroundColor: COLORS.white,
+                        borderRadius: SIZES.radius_md,
+                        padding: 25,
+                        ...GlobalStyleSheet.shadow
+                    }}>
+                        <View style={{ alignItems: 'center', marginBottom: 20 }}>
+                            <View style={{
+                                width: 60,
+                                height: 60,
+                                borderRadius: 30,
+                                backgroundColor: COLORS.primaryLight,
+                                justifyContent: 'center',
+                                alignItems: 'center',
+                                marginBottom: 15
+                            }}>
+                                <FeatherIcon name="alert-triangle" size={32} color={COLORS.primary} />
+                            </View>
+                            <Text style={{ ...FONTS.h4, color: COLORS.title, textAlign: 'center', marginBottom: 8 }}>
+                                Action Required
+                            </Text>
+                            <Text style={{ ...FONTS.font, color: COLORS.text, textAlign: 'center' }}>
+                                Please complete the following requirements to add a user.
+                            </Text>
+                        </View>
+
+                        <ScrollView style={{ marginBottom: 20, maxHeight: 400 }}>
+                            {missingItems.map((item, index) => (
+                                <View key={index} style={{
+                                    marginBottom: 15,
+                                    padding: 20,
+                                    borderRadius: 16, // Slightly more rounded
+                                    borderWidth: 1,
+                                    borderColor: 'rgba(254, 68, 135, 0.1)', // Subtle primary border
+                                    backgroundColor: '#FFF5F8', // Beautiful subtle pink background
+                                    // Soft colored shadow
+                                    shadowColor: COLORS.primary,
+                                    shadowOffset: { width: 0, height: 4 },
+                                    shadowOpacity: 0.08,
+                                    shadowRadius: 12,
+                                    elevation: 3,
+                                }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                                        <View style={{
+                                            padding: 8,
+                                            borderRadius: 8,
+                                            backgroundColor: COLORS.white,
+                                            marginRight: 12
+                                        }}>
+                                            <FeatherIcon
+                                                name={item.type === 'Entity' ? 'briefcase' : 'alert-circle'}
+                                                size={20}
+                                                color={COLORS.primary}
+                                            />
+                                        </View>
+                                        <Text style={{ ...FONTS.h6, color: COLORS.title, fontSize: 16 }}>{item.label}</Text>
+                                    </View>
+
+                                    <Text style={{
+                                        ...FONTS.font,
+                                        color: COLORS.text,
+                                        marginBottom: 18,
+                                        lineHeight: 22,
+                                        fontSize: 13,
+                                        opacity: 0.8
+                                    }}>
+                                        {item.desc}
+                                    </Text>
+
+                                    <TouchableOpacity
+                                        onPress={() => navigateToPrereq(item.route)}
+                                        style={{
+                                            backgroundColor: COLORS.white,
+                                            borderRadius: 12,
+                                            paddingVertical: 12,
+                                            alignItems: 'center',
+                                            width: '100%',
+                                            shadowColor: "rgba(0,0,0,0.05)",
+                                            shadowOffset: { width: 0, height: 2 },
+                                            shadowOpacity: 1,
+                                            shadowRadius: 4,
+                                            elevation: 1
+                                        }}
+                                    >
+                                        <Text style={{ ...FONTS.font, color: COLORS.primary, fontWeight: '700' }}>{item.btnLabel}</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ))}
+                        </ScrollView>
+
+                        <CustomButton
+                            title="Go Back"
+                            onPress={() => props.navigation.goBack()}
+                            color={COLORS.light}
+                            textColor={COLORS.title}
+                        />
+                    </View>
+                </View>
             </Modal>
 
         </SafeAreaView>

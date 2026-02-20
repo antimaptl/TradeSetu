@@ -193,7 +193,7 @@ const AddQualityandRebate = () => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<Feather name="file-text" size={18} color={COLORS.warning} />} label="Quality And Rebate Schedule Name" required />
                             <TextInput
-                                style={GlobalStyleSheet.formControl}
+                                style={[GlobalStyleSheet.formControl, { paddingVertical: 0, justifyContent: 'center', textAlignVertical: 'center' }]}
                                 placeholder="Enter Name"
                                 placeholderTextColor={COLORS.label}
                                 value={form.name}
@@ -205,7 +205,7 @@ const AddQualityandRebate = () => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<Feather name="package" size={18} color={COLORS.success} />} label="Commodity" />
                             <TouchableOpacity
-                                style={GlobalStyleSheet.formControl}
+                                style={[GlobalStyleSheet.formControl, { justifyContent: 'center' }]}
                                 onPress={() => setShowCommodityDropdown(!showCommodityDropdown)}
                             >
                                 <Text style={{ ...FONTS.font, color: form.commodity ? COLORS.title : COLORS.label }}>
@@ -238,7 +238,7 @@ const AddQualityandRebate = () => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<Feather name="layers" size={18} color={COLORS.info} />} label="Subcategory" />
                             <TouchableOpacity
-                                style={[GlobalStyleSheet.formControl, !form.commodity && { backgroundColor: '#f0f0f0' }]}
+                                style={[GlobalStyleSheet.formControl, !form.commodity && { backgroundColor: '#f0f0f0' }, { justifyContent: 'center' }]}
                                 disabled={!form.commodity}
                                 onPress={() => setShowSubcatDropdown(!showSubcatDropdown)}
                             >
@@ -272,7 +272,7 @@ const AddQualityandRebate = () => {
                         <View style={GlobalStyleSheet.inputGroup}>
                             <LabelWithIcon icon={<Feather name="grid" size={18} color="#9C27B0" />} label="Variety / Jins" />
                             <TouchableOpacity
-                                style={[GlobalStyleSheet.formControl, !form.subcategory && { backgroundColor: '#f0f0f0' }]}
+                                style={[GlobalStyleSheet.formControl, !form.subcategory && { backgroundColor: '#f0f0f0' }, { justifyContent: 'center' }]}
                                 disabled={!form.subcategory}
                                 onPress={() => setShowVarietyDropdown(!showVarietyDropdown)}
                             >
@@ -485,6 +485,9 @@ const styles = StyleSheet.create({
         borderColor: COLORS.borderColor,
         borderRadius: 8,
         paddingHorizontal: 10,
+        paddingVertical: 0,
+        justifyContent: 'center',
+        textAlignVertical: 'center',
         ...FONTS.fontSm,
         color: COLORS.title,
     }

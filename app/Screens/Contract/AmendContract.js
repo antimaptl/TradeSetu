@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import {
     SafeAreaView,
     ScrollView,
@@ -13,22 +14,24 @@ import {
     Animated,
     Dimensions,
     Easing,
-    TextInput
+    TextInput,
+    ActivityIndicator,
+    Alert
 } from 'react-native';
 import { GlobalStyleSheet } from '../../constants/StyleSheet';
 import Header from '../../layout/Header';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import CustomInput from '../../components/Input/CustomInput';
 import Feather from "react-native-vector-icons/Feather";
+import FeatherIcon from "react-native-vector-icons/Feather";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { format } from 'date-fns';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-    searchContractRequest,
     amendContractRequest,
-    resetAmend,
-    resetSearch
+    resetAmend
 } from '../../store/slices/contract/amendContract/amendContractSlice';
+import { getAllContractsRequest } from '../../store/slices/contract/allContract/allContractSlice';
 
 const LabelWithIcon = ({ icon, label }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
@@ -39,118 +42,193 @@ const LabelWithIcon = ({ icon, label }) => (
 
 const { width } = Dimensions.get('window');
 
-// Data Options
-const options = {
-    buyer: [{ title: "Buyer X" }, { title: "Buyer Y" }],
-    seller: [{ title: "Seller M" }, { title: "Seller N" }],
-    commodity: [{ title: "Wheat" }, { title: "Rice" }, { title: "Corn" }, { title: "Soybean" }],
-    // New dropdown options for Amendment
-    units: [{ title: "MT" }, { title: "Quintal" }, { title: "Kg" }, { title: "Lbs" }],
-    priceUnits: [{ title: "MT" }, { title: "Quintal" }, { title: "Kg" }],
-};
-
-// Mock Data Removed
-// const MockSearchResults = [...];
-
 const AmendContract = () => {
+    const navigation = useNavigation();
     const dispatch = useDispatch();
+
+    // Selectors
+    // We use allContract slice for the list, just like CancelContract
+    const { contracts, isLoading: isContractsLoading } = useSelector(state => state.allContract);
+
+    // We use amendContract slice for the actions (amending)
     const {
-        searchResults,
-        isSearching,
-        searchError,
         isAmending,
         amendSuccess,
         amendError,
-        amendedContract
     } = useSelector(state => state.amendContract);
 
-    // Form State (Search)
-    const [sellerName, setSellerName] = useState('');
-    const [buyerName, setBuyerName] = useState('');
-    const [commodity, setCommodity] = useState('');
+    // --- State (Matching CancelContract for consistency) ---
     const [contractNo, setContractNo] = useState('');
+    const [price, setPrice] = useState('');
+    const [seller, setSeller] = useState('');
+    const [buyer, setBuyer] = useState('');
+    const [commodity, setCommodity] = useState('');
+
+    // Dates
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
-    const [price, setPrice] = useState('');
+    // Date Picker state
+    const [showDatePicker, setShowDatePicker] = useState(false);
+    const [activeDateField, setActiveDateField] = useState(''); // 'from', 'to'
+    const [pickerDate, setPickerDate] = useState(new Date());
 
-    // Modal / Dropdown State (General Selection)
+    // Dropdown Modal
     const [modalVisible, setModalVisible] = useState(false);
-    const [activeSelection, setActiveSelection] = useState('');
+    const [activeDropdown, setActiveDropdown] = useState(''); // 'seller', 'buyer', 'commodity'
 
-    // Table Results State
-    const [showTable, setShowTable] = useState(false);
-
-    // Amend Modal State
+    // Amend-specific Modal State
     const [amendModalVisible, setAmendModalVisible] = useState(false);
     const [selectedContract, setSelectedContract] = useState(null);
     const slideAnim = useRef(new Animated.Value(width)).current;
 
-    // Edit Form Data
+    // Search Trigger (Visual only)
+    const [isSearchTriggered, setIsSearchTriggered] = useState(false);
+
+    // Edit Form Data (for Amendment)
     const [editCommodity, setEditCommodity] = useState('');
     const [editQuantity, setEditQuantity] = useState('');
     const [editQuantityUnit, setEditQuantityUnit] = useState('');
     const [editPrice, setEditPrice] = useState('');
     const [editPriceUnit, setEditPriceUnit] = useState('');
     const [editRemarks, setEditRemarks] = useState('');
+    const [activeSelection, setActiveSelection] = useState(''); // Reuse modal for amend selections
 
-    // Date Picker State
-    const [showDatePicker, setShowDatePicker] = useState(false);
-    const [activeDateField, setActiveDateField] = useState(''); // 'from', 'to'
-    const [pickerDate, setPickerDate] = useState(new Date());
+    // Initial Load
+    useEffect(() => {
+        dispatch(getAllContractsRequest());
+    }, [dispatch]);
+
+    // Handle Amend Success/Failure
+    useEffect(() => {
+        if (amendSuccess) {
+            Alert.alert("Success", "Contract Updated Successfully!", [
+                {
+                    text: 'OK',
+                    onPress: () => {
+                        handleCloseAmendModal();
+                        dispatch(resetAmend());
+                        dispatch(getAllContractsRequest()); // Refresh list
+                    }
+                }
+            ]);
+        } else if (amendError) {
+            Alert.alert("Error", `Failed to update: ${amendError}`);
+            dispatch(resetAmend());
+        }
+    }, [amendSuccess, amendError, dispatch]);
+
+
+    // --- Filtering Logic (Matching CancelContract) ---
+
+    // Derived Options for Dropdowns
+    const options = useMemo(() => {
+        const sellers = [...new Set(contracts.map(c => c.seller_name || c.seller))].filter(Boolean).map(s => ({ title: s }));
+        const buyers = [...new Set(contracts.map(c => c.buyer_name || c.buyer))].filter(Boolean).map(b => ({ title: b }));
+        const commodities = [...new Set(contracts.map(c => c.commodity_name || c.commodity || (c.commodityDetails?.[0]?.commodity_name)))].filter(Boolean).map(c => ({ title: c }));
+        return { sellers, buyers, commodities };
+    }, [contracts]);
+
+    const amendOptions = {
+        units: [{ title: "MT" }, { title: "Quintal" }, { title: "Kg" }, { title: "Lbs" }],
+        priceUnits: [{ title: "MT" }, { title: "Quintal" }, { title: "Kg" }]
+    };
+
+    const getDropdownData = () => {
+        if (activeDropdown === 'seller') return options.sellers;
+        if (activeDropdown === 'buyer') return options.buyers;
+        if (activeDropdown === 'commodity') return options.commodities;
+
+        // Amend specific
+        if (activeSelection === 'editCommodity') return options.commodities; // Use same commodities list
+        if (activeSelection === 'editQuantityUnit') return amendOptions.units;
+        if (activeSelection === 'editPriceUnit') return amendOptions.priceUnits;
+
+        return [];
+    };
+
+    const getDropdownTitle = () => {
+        if (activeDropdown === 'seller') return "Select Seller";
+        if (activeDropdown === 'buyer') return "Select Buyer";
+        if (activeDropdown === 'commodity' || activeSelection === 'editCommodity') return "Select Commodity";
+        if (activeSelection === 'editQuantityUnit' || activeSelection === 'editPriceUnit') return "Select Unit";
+        return "Select Option";
+    };
+
+    // Filtered Results
+    const filteredResults = useMemo(() => {
+        return contracts.filter(item => {
+            const itemNo = (item.contract_number || item.id || '').toString().toLowerCase();
+            const itemSeller = (item.seller_name || item.seller || '').toLowerCase();
+            const itemBuyer = (item.buyer_name || item.buyer || '').toLowerCase();
+            const itemCommodity0 = (item.commodity_name || item.commodity || (item.commodityDetails?.[0]?.commodity_name) || '').toLowerCase();
+            const itemPrice = (item.price || item.commodityDetails?.[0]?.price || '').toString();
+
+            if (contractNo && !itemNo.includes(contractNo.toLowerCase())) return false;
+            if (seller && !itemSeller.includes(seller.toLowerCase())) return false;
+            if (buyer && !itemBuyer.includes(buyer.toLowerCase())) return false;
+            if (commodity && !itemCommodity0.includes(commodity.toLowerCase())) return false;
+            if (price && !itemPrice.includes(price)) return false;
+
+            if (fromDate || toDate) {
+                const itemDate = new Date(item.created_at || item.createdAt);
+                if (fromDate && itemDate < new Date(fromDate)) return false;
+                if (toDate && itemDate > new Date(toDate)) return false;
+            }
+
+            // Exclude non-active contracts
+            if (item.status && item.status.toLowerCase() !== 'active') return false;
+
+            return true;
+        });
+    }, [contracts, contractNo, seller, buyer, commodity, price, fromDate, toDate]);
+
+    // --- Handlers ---
+
+    const handleSearch = () => {
+        setIsSearchTriggered(true);
+    };
 
     const handleClear = () => {
-        setSellerName('');
-        setBuyerName('');
-        setCommodity('');
         setContractNo('');
+        setPrice('');
+        setSeller('');
+        setBuyer('');
+        setCommodity('');
         setFromDate('');
         setToDate('');
-        setPrice('');
-        setShowTable(false);
-        dispatch(resetSearch());
-    }
+        setIsSearchTriggered(false);
+        dispatch(getAllContractsRequest());
+    };
 
-    const openSelectionModal = (type) => {
+    // Dropdowns
+    const openDropdown = (type) => {
+        setActiveDropdown(type);
+        setActiveSelection(''); // Clear conflicting state
+        setModalVisible(true);
+    };
+
+    // Amend Dropdowns
+    const openAmendSelection = (type) => {
         setActiveSelection(type);
+        setActiveDropdown(''); // Clear conflicting state
         setModalVisible(true);
     }
 
     const handleSelectOption = (item) => {
-        if (activeSelection === 'seller') setSellerName(item.title);
-        else if (activeSelection === 'buyer') setBuyerName(item.title);
-        else if (activeSelection === 'commodity') setCommodity(item.title);
+        // Search Filters
+        if (activeDropdown === 'seller') setSeller(item.title);
+        else if (activeDropdown === 'buyer') setBuyer(item.title);
+        else if (activeDropdown === 'commodity') setCommodity(item.title);
 
-        // Amend specific selections
+        // Amend Form
         else if (activeSelection === 'editCommodity') setEditCommodity(item.title);
         else if (activeSelection === 'editQuantityUnit') setEditQuantityUnit(item.title);
         else if (activeSelection === 'editPriceUnit') setEditPriceUnit(item.title);
 
         setModalVisible(false);
-        setActiveSelection('');
-    }
+    };
 
-    const getOptionsData = () => {
-        if (activeSelection === 'seller') return options.seller;
-        if (activeSelection === 'buyer') return options.buyer;
-        if (activeSelection === 'commodity') return options.commodity;
-
-        // Amend Options
-        if (activeSelection === 'editCommodity') return options.commodity;
-        if (activeSelection === 'editQuantityUnit') return options.units;
-        if (activeSelection === 'editPriceUnit') return options.priceUnits;
-
-        return [];
-    }
-
-    const getModalTitle = () => {
-        if (activeSelection === 'seller') return "Select Seller";
-        if (activeSelection === 'buyer') return "Select Buyer";
-        if (activeSelection === 'commodity' || activeSelection === 'editCommodity') return "Select Commodity";
-        if (activeSelection === 'editQuantityUnit' || activeSelection === 'editPriceUnit') return "Select Unit";
-        return "Select Option";
-    }
-
-    // Date Picker Handlers
+    // Date Picker
     const openDatePicker = (field) => {
         setActiveDateField(field);
         let currentDate = new Date();
@@ -178,50 +256,16 @@ const AmendContract = () => {
         }
     };
 
-    const handleSubmitSearch = () => {
-        setShowTable(true);
-        dispatch(searchContractRequest({
-            sellerName,
-            buyerName,
-            commodity,
-            contractNo,
-            fromDate,
-            toDate,
-            price
-        }));
-    }
+    // --- Amend Logic ---
 
-    // Handle Amend Success/Failure
-    React.useEffect(() => {
-        if (amendSuccess) {
-            alert("Contract Updated Successfully!");
-            handleCloseAmendModal();
-            dispatch(resetAmend());
-            // Optionally refresh search results
-            dispatch(searchContractRequest({
-                sellerName,
-                buyerName,
-                commodity,
-                contractNo,
-                fromDate,
-                toDate,
-                price
-            }));
-        } else if (amendError) {
-            alert(`Failed to update: ${amendError}`);
-        }
-    }, [amendSuccess, amendError]);
-
-    // --- Amend Modal Animation Logic ---
     const handleOpenAmendModal = (contract) => {
         setSelectedContract(contract);
-        // Pre-fill fields
-        setEditCommodity(contract.commodity);
-        setEditQuantity(contract.quantity);
-        setEditQuantityUnit(contract.quantityUnit);
-        setEditPrice(contract.price);
-        setEditPriceUnit(contract.priceUnit);
-        setEditRemarks('');
+        setEditCommodity(contract.commodity || contract.commodityDetails?.[0]?.commodity_name || '');
+        setEditQuantity(String(contract.quantity || contract.commodityDetails?.[0]?.quantity || ''));
+        setEditQuantityUnit(contract.quantityUnit || contract.commodityDetails?.[0]?.quantity_unit || '');
+        setEditPrice(String(contract.price || contract.commodityDetails?.[0]?.price || ''));
+        setEditPriceUnit(contract.priceUnit || contract.commodityDetails?.[0]?.price_unit || '');
+        setEditRemarks(contract.remarks || '');
 
         setAmendModalVisible(true);
         Animated.timing(slideAnim, {
@@ -246,267 +290,299 @@ const AmendContract = () => {
 
     const handleUpdateContract = () => {
         if (!selectedContract) return;
+        const validId = selectedContract.id;
+
+        // Get the ID of the commodity detail row from the selected contract
+        // We assume the first detail row is the one being amended as per the current UI context
+        const commodityDetailId = selectedContract.commodityDetails?.[0]?.id;
 
         const amendData = {
-            commodity: editCommodity,
-            quantity: editQuantity,
-            quantityUnit: editQuantityUnit,
-            price: editPrice,
-            priceUnit: editPriceUnit,
-            remarks: editRemarks
+            commodityDetails: {
+                id: commodityDetailId,
+                contract_id: validId,
+                price: editPrice,
+                price_unit: editPriceUnit,
+                quantity: editQuantity,
+                quantity_unit: editQuantityUnit
+            }
         };
 
-        dispatch(amendContractRequest({ id: selectedContract.id, data: amendData }));
+        dispatch(amendContractRequest({ id: validId, data: amendData }));
+    }
+
+
+    // --- Render Items ---
+
+    const renderResultItem = ({ item }) => {
+        const contractId = item.contract_number || item.id;
+        const status = item.status || 'Active';
+        const buyerName = item.buyer_name || item.buyer || '-';
+        const sellerName = item.seller_name || item.seller || '-';
+        const commodityName = item.commodity_name || (item.commodityDetails?.[0]?.commodity_name) || item.commodity || '-';
+        const volume = item.quantity ? `${item.quantity} ${item.quantity_unit || ''}` : (item.commodityDetails?.[0]?.quantity ? `${item.commodityDetails[0].quantity} ${item.commodityDetails[0].quantity_unit}` : '-');
+        const priceVal = item.price ? `₹ ${item.price}/${item.price_unit || ''}` : (item.commodityDetails?.[0]?.price ? `₹ ${item.commodityDetails[0].price}/${item.commodityDetails[0].price_unit}` : '-');
+        const period = (item.delivery_period_from && item.delivery_period_to)
+            ? `${item.delivery_period_from.split('T')[0]} - ${item.delivery_period_to.split('T')[0]}`
+            : '-';
+
+        return (
+            <View style={[GlobalStyleSheet.card, GlobalStyleSheet.shadow, { marginBottom: 15, paddingHorizontal: 15, paddingVertical: 15 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.borderColor }}>
+                    <Text style={{ ...FONTS.h6, color: COLORS.title, fontSize: 16 }}>{contractId}</Text>
+                    <View style={{ backgroundColor: status === 'active' || status === 'Active' ? COLORS.successLight : (status === 'Pending' ? '#FFF7E6' : COLORS.dangerLight), paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}>
+                        <Text style={{ ...FONTS.fontXs, color: status === 'active' || status === 'Active' ? COLORS.success : (status === 'Pending' ? '#FFB020' : COLORS.danger), fontWeight: '700' }}>{status.toUpperCase()}</Text>
+                    </View>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Buyer:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{buyerName}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Seller:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{sellerName}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Commodity:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{commodityName}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Volume:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{volume}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Price:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{priceVal}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ ...FONTS.font, color: COLORS.label, fontSize: 13 }}>Period:</Text>
+                        <Text style={{ ...FONTS.font, color: COLORS.title, fontWeight: '600', fontSize: 15 }}>{period}</Text>
+                    </View>
+                </View>
+
+                {/* Actions */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, gap: 10, borderTopWidth: 1, borderTopColor: COLORS.borderColor, paddingTop: 10 }}>
+
+                    <View style={{ width: 100, }}>
+                        <TouchableOpacity
+                            onPress={() => navigation.navigate('ContractDetails', { contractId: item.id || item.contract_id })}
+                            style={{
+                                flex: 1,
+                                backgroundColor: COLORS.input,
+                                paddingVertical: 8,
+                                borderRadius: 8,
+                                alignItems: 'center',
+                                flexDirection: 'row',
+                                justifyContent: 'center',
+                                gap: 5
+                            }}
+                        >
+                            <Feather name="eye" size={16} color={COLORS.text} />
+                            <Text style={{ ...FONTS.fontSm, fontWeight: '600', color: COLORS.text }}>View</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <View style={{ width: 100 }}>
+                        <TouchableOpacity
+                            onPress={() => handleOpenAmendModal(item)}
+                            disabled={status.toLowerCase() === 'cancelled' || isAmending}
+                            style={{
+                                paddingVertical: 8,
+                                backgroundColor: COLORS.secondary,
+                                borderRadius: 6,
+                                alignItems: 'center'
+                            }}
+                        >
+                            <Text style={{ ...FONTS.font, color: COLORS.white }}>Amend</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </View>
+        );
     }
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.backgroundColor }}>
             <Header titleLeft leftIcon={'back'} title={'Amend Contract'} />
+            <ScrollView contentContainerStyle={{ paddingBottom: 50, paddingHorizontal: 15, paddingTop: 15 }}>
 
-            <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
-                <View style={GlobalStyleSheet.container}>
+                {/* Search Form Card */}
+                <View style={[GlobalStyleSheet.card, GlobalStyleSheet.shadow, { marginBottom: 20 }]}>
+                    <Text style={{ ...FONTS.h6, marginBottom: 15, color: COLORS.title }}>Search Criteria</Text>
 
-                    {/* Search Form */}
-                    <View style={[GlobalStyleSheet.card, GlobalStyleSheet.shadow, { marginBottom: 20 }]}>
-
-                        {/* Seller Name (Select) */}
-                        <View style={GlobalStyleSheet.inputGroup}>
-                            <LabelWithIcon icon={<Feather name="user" size={18} color={COLORS.primary} />} label="Seller Name" />
-                            <TouchableOpacity onPress={() => openSelectionModal('seller')}>
-                                <View pointerEvents="none">
-                                    <CustomInput placeholder="Select Seller Name" value={sellerName} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
-                                </View>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Buyer Name (Select) */}
-                        <View style={GlobalStyleSheet.inputGroup}>
-                            <LabelWithIcon icon={<Feather name="user-plus" size={18} color={COLORS.info} />} label="Buyer Name" />
-                            <TouchableOpacity onPress={() => openSelectionModal('buyer')}>
-                                <View pointerEvents="none">
-                                    <CustomInput placeholder="Select Buyer Name" value={buyerName} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
-                                </View>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Commodity (Select) */}
-                        <View style={GlobalStyleSheet.inputGroup}>
-                            <LabelWithIcon icon={<Feather name="box" size={18} color={COLORS.warning} />} label="Commodity" />
-                            <TouchableOpacity onPress={() => openSelectionModal('commodity')}>
-                                <View pointerEvents="none">
-                                    <CustomInput placeholder="Select Commodity" value={commodity} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
-                                </View>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Contract No (Text Input) */}
-                        <View style={GlobalStyleSheet.inputGroup}>
-                            <LabelWithIcon icon={<Feather name="file-text" size={18} color={COLORS.success} />} label="Contract No" />
-                            <CustomInput placeholder="Enter Contract No" value={contractNo} onChangeText={setContractNo} />
-                        </View>
-
-                        {/* From Date & To Date */}
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                            <View style={[GlobalStyleSheet.inputGroup, { width: '48%' }]}>
-                                <LabelWithIcon icon={<Feather name="calendar" size={18} color={COLORS.title} />} label="From Date" />
-                                <TouchableOpacity onPress={() => openDatePicker('from')}>
-                                    <View pointerEvents="none">
-                                        <CustomInput
-                                            placeholder="From Date"
-                                            value={fromDate}
-                                            icon={<Feather name="calendar" size={18} color={COLORS.text} />}
-                                            editable={false}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
+                    {/* Dropdowns */}
+                    <View style={GlobalStyleSheet.inputGroup}>
+                        <LabelWithIcon icon={<FeatherIcon name="user" size={18} color={COLORS.primary} />} label="Seller" />
+                        <TouchableOpacity onPress={() => openDropdown('seller')}>
+                            <View pointerEvents="none">
+                                <CustomInput
+                                    placeholder="Select Seller"
+                                    value={seller}
+                                    icon={<FeatherIcon name="chevron-down" size={20} color={COLORS.text} />}
+                                    iconPosition="right"
+                                />
                             </View>
-                            <View style={[GlobalStyleSheet.inputGroup, { width: '48%' }]}>
-                                <LabelWithIcon icon={<Feather name="calendar" size={18} color={COLORS.title} />} label="To Date" />
-                                <TouchableOpacity onPress={() => openDatePicker('to')}>
-                                    <View pointerEvents="none">
-                                        <CustomInput
-                                            placeholder="To Date"
-                                            value={toDate}
-                                            icon={<Feather name="calendar" size={18} color={COLORS.text} />}
-                                            editable={false}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
+                        </TouchableOpacity>
+                    </View>
+
+                    <View style={GlobalStyleSheet.inputGroup}>
+                        <LabelWithIcon icon={<FeatherIcon name="user-plus" size={18} color={COLORS.info} />} label="Buyer" />
+                        <TouchableOpacity onPress={() => openDropdown('buyer')}>
+                            <View pointerEvents="none">
+                                <CustomInput
+                                    placeholder="Select Buyer"
+                                    value={buyer}
+                                    icon={<FeatherIcon name="chevron-down" size={20} color={COLORS.text} />}
+                                    iconPosition="right"
+                                />
                             </View>
-                        </View>
+                        </TouchableOpacity>
+                    </View>
 
-                        {/* Price (Text Input) */}
-                        <View style={GlobalStyleSheet.inputGroup}>
-                            <LabelWithIcon icon={<Feather name="dollar-sign" size={18} color={COLORS.error} />} label="Price" />
-                            <CustomInput placeholder="Enter Price" value={price} onChangeText={setPrice} keyboardType="numeric" />
-                        </View>
+                    <View style={GlobalStyleSheet.inputGroup}>
+                        <LabelWithIcon icon={<FeatherIcon name="box" size={18} color={COLORS.warning} />} label="Commodity" />
+                        <TouchableOpacity onPress={() => openDropdown('commodity')}>
+                            <View pointerEvents="none">
+                                <CustomInput
+                                    placeholder="Select Commodity"
+                                    value={commodity}
+                                    icon={<FeatherIcon name="chevron-down" size={20} color={COLORS.text} />}
+                                    iconPosition="right"
+                                />
+                            </View>
+                        </TouchableOpacity>
+                    </View>
 
-                        {/* Action Buttons */}
-                        <View style={{ flexDirection: 'row', gap: 15 }}>
-                            <TouchableOpacity
-                                onPress={handleClear}
-                                style={{
-                                    flex: 1,
-                                    paddingVertical: 10,
-                                    borderRadius: SIZES.radius,
-                                    borderWidth: 1,
-                                    borderColor: COLORS.primary,
-                                    alignItems: 'center',
-                                    flexDirection: 'row',
-                                    justifyContent: 'center',
-                                    gap: 8
-                                }}
-                            >
-                                <Feather name="refresh-ccw" size={18} color={COLORS.primary} />
-                                <Text style={{ ...FONTS.font, ...FONTS.fontBold, color: COLORS.primary }}>Clear</Text>
+                    {/* Contract No & Price */}
+                    <View style={{ flexDirection: 'row', gap: 10, marginBottom: 15 }}>
+                        <View style={{ flex: 1 }}>
+                            <LabelWithIcon icon={<FeatherIcon name="file-text" size={18} color={COLORS.success} />} label="Contract No" />
+                            <CustomInput
+                                placeholder="Contract No"
+                                value={contractNo}
+                                onChangeText={setContractNo}
+                            />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <LabelWithIcon icon={<FeatherIcon name="dollar-sign" size={18} color={COLORS.error} />} label="Price" />
+                            <CustomInput
+                                placeholder="Price"
+                                value={price}
+                                onChangeText={setPrice}
+                                keyboardType="numeric"
+                            />
+                        </View>
+                    </View>
+
+                    {/* Dates */}
+                    <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
+                        <View style={{ flex: 1 }}>
+                            <LabelWithIcon icon={<FeatherIcon name="calendar" size={18} color={COLORS.title} />} label="Start Date" />
+                            <TouchableOpacity onPress={() => openDatePicker('from')}>
+                                <View pointerEvents="none">
+                                    <CustomInput
+                                        placeholder="Start Date"
+                                        value={fromDate}
+                                        icon={<FeatherIcon name="calendar" size={20} color={COLORS.text} />}
+                                        iconPosition="right"
+                                    />
+                                </View>
                             </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={handleSubmitSearch}
-                                style={{
-                                    flex: 1,
-                                    paddingVertical: 10,
-                                    borderRadius: SIZES.radius,
-                                    backgroundColor: COLORS.primary,
-                                    alignItems: 'center',
-                                    flexDirection: 'row',
-                                    justifyContent: 'center',
-                                    gap: 8
-                                }}
-                            >
-                                <Feather name="search" size={18} color={COLORS.white} />
-                                <Text style={{ ...FONTS.font, ...FONTS.fontBold, color: COLORS.white }}>Search</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <LabelWithIcon icon={<FeatherIcon name="calendar" size={18} color={COLORS.title} />} label="End Date" />
+                            <TouchableOpacity onPress={() => openDatePicker('to')}>
+                                <View pointerEvents="none">
+                                    <CustomInput
+                                        placeholder="End Date"
+                                        value={toDate}
+                                        icon={<FeatherIcon name="calendar" size={20} color={COLORS.text} />}
+                                        iconPosition="right"
+                                    />
+                                </View>
                             </TouchableOpacity>
                         </View>
                     </View>
 
-                    {/* Result Table (List of Cards) */}
-                    {showTable && (
-                        <View>
-                            <Text style={{ ...FONTS.h6, color: COLORS.title, marginBottom: 15 }}>Search Results</Text>
-
-                            {isSearching ? (
-                                <Text style={{ ...FONTS.font, color: COLORS.text, textAlign: 'center', marginTop: 20 }}>Searching...</Text>
-                            ) : searchResults.length === 0 ? (
-                                <Text style={{ ...FONTS.font, color: COLORS.text, textAlign: 'center', marginTop: 20 }}>No contracts found.</Text>
-                            ) : (
-                                searchResults.map((data, index) => (
-                                    <View
-                                        key={index}
-                                        style={{
-                                            ...GlobalStyleSheet.card,
-                                            padding: 15,
-                                            marginBottom: 10,
-                                            ...GlobalStyleSheet.shadow,
-                                            borderRadius: 12,
-                                        }}
-                                    >
-                                        {/* Header Row: ID & Status */}
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                                            <View>
-                                                <Text style={{ ...FONTS.h6, color: COLORS.primary }}>{data.id}</Text>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>{data.date}</Text>
-                                            </View>
-                                            <View style={{
-                                                paddingHorizontal: 10, paddingVertical: 4, borderRadius: 15,
-                                                backgroundColor: data.status === 'Active' ? '#E6F7ED' : data.status === 'Pending' ? '#FFF7E6' : '#FEECEC'
-                                            }}>
-                                                <Text style={{ ...FONTS.fontXs, fontWeight: 'bold', color: data.status === 'Active' ? COLORS.success : data.status === 'Pending' ? '#FFB020' : COLORS.danger }}>
-                                                    {data.status.toUpperCase()}
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        {/* Seller / Buyer Row */}
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>Seller</Text>
-                                                <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.title }} numberOfLines={1}>{data.seller}</Text>
-                                            </View>
-                                            <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>Buyer</Text>
-                                                <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.title }} numberOfLines={1}>{data.buyer}</Text>
-                                            </View>
-                                        </View>
-
-                                        <View style={{ height: 1, backgroundColor: COLORS.borderColor, marginVertical: 8 }} />
-
-                                        {/* Commodity / Qty / Price Row */}
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 }}>
-                                            <View>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>Commodity</Text>
-                                                <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.title }}>{data.commodity}</Text>
-                                            </View>
-                                            <View>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>Quantity</Text>
-                                                <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.title }}>{data.quantity} {data.quantityUnit}</Text>
-                                            </View>
-                                            <View style={{ alignItems: 'flex-end' }}>
-                                                <Text style={{ ...FONTS.fontXs, color: COLORS.text }}>Price</Text>
-                                                <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.title }}>₹{data.price}/{data.priceUnit}</Text>
-                                            </View>
-                                        </View>
-
-                                        {/* Actions */}
-                                        <View style={{ flexDirection: 'row', gap: 10 }}>
-                                            <TouchableOpacity
-                                                onPress={() => console.log('View', data.id)}
-                                                style={{
-                                                    flex: 1,
-                                                    backgroundColor: COLORS.white,
-                                                    borderWidth: 1,
-                                                    borderColor: COLORS.borderColor,
-                                                    paddingVertical: 8,
-                                                    borderRadius: 8,
-                                                    alignItems: 'center',
-                                                    flexDirection: 'row',
-                                                    justifyContent: 'center',
-                                                    gap: 6
-                                                }}
-                                            >
-                                                <Feather name="eye" size={16} color={COLORS.text} />
-                                                <Text style={{ ...FONTS.fontSm, fontWeight: '600', color: COLORS.text }}>View</Text>
-                                            </TouchableOpacity>
-
-                                            <TouchableOpacity
-                                                onPress={() => handleOpenAmendModal(data)}
-                                                style={{
-                                                    flex: 1,
-                                                    backgroundColor: COLORS.secondary,
-                                                    paddingVertical: 8,
-                                                    borderRadius: 8,
-                                                    alignItems: 'center',
-                                                    flexDirection: 'row',
-                                                    justifyContent: 'center',
-                                                    gap: 6
-                                                }}
-                                            >
-                                                <Feather name="edit" size={16} color={COLORS.white} />
-                                                <Text style={{ ...FONTS.fontSm, fontWeight: '600', color: COLORS.white }}>Amend</Text>
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
-                                )))}
+                    {/* Action Buttons */}
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <View style={{ flex: 1 }}>
+                            <TouchableOpacity
+                                onPress={handleClear}
+                                style={{
+                                    paddingVertical: 12,
+                                    borderRadius: SIZES.radius,
+                                    borderWidth: 1,
+                                    borderColor: COLORS.text,
+                                    alignItems: 'center',
+                                }}
+                            >
+                                <Text style={{ ...FONTS.font, color: COLORS.text, fontWeight: '600' }}>Clear</Text>
+                            </TouchableOpacity>
                         </View>
-                    )}
-
+                        <View style={{ flex: 1 }}>
+                            <TouchableOpacity
+                                onPress={handleSearch}
+                                style={{
+                                    paddingVertical: 12,
+                                    borderRadius: SIZES.radius,
+                                    backgroundColor: COLORS.primary,
+                                    alignItems: 'center',
+                                }}
+                            >
+                                <Text style={{ ...FONTS.font, color: COLORS.white, fontWeight: '600' }}>Search</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
                 </View>
+
+                {/* Results Section */}
+                <View>
+                    <Text style={{ ...FONTS.h6, marginBottom: 15, color: COLORS.title }}>
+                        {isSearchTriggered ? `Search Results (${filteredResults.length})` : `All Contracts (${filteredResults.length})`}
+                    </Text>
+
+                    {isContractsLoading ? (
+                        <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
+                    ) : filteredResults.length === 0 ? (
+                        <View style={{ alignItems: 'center', marginTop: 20 }}>
+                            <Text style={{ ...FONTS.font, color: COLORS.text }}>No contracts found.</Text>
+                        </View>
+                    ) : (
+                        filteredResults.map((item, index) => (
+                            <View key={index}>
+                                {renderResultItem({ item })}
+                            </View>
+                        ))
+                    )}
+                </View>
+
             </ScrollView>
 
-            {/* Selection Modal (Dropdowns) */}
-            <Modal animationType="slide" transparent={true} visible={modalVisible} onRequestClose={() => setModalVisible(false)}>
+            {/* Dropdown Modal */}
+            <Modal
+                animationType="slide"
+                transparent={true}
+                visible={modalVisible}
+                onRequestClose={() => setModalVisible(false)}
+            >
                 <TouchableWithoutFeedback onPress={() => setModalVisible(false)}>
                     <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-                        <View style={{ backgroundColor: COLORS.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: SIZES.height * 0.8 }}>
+                        <View style={{ backgroundColor: COLORS.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: SIZES.height * 0.7 }}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>{getModalTitle()}</Text>
-                                <TouchableOpacity onPress={() => setModalVisible(false)}><Feather name="x" size={24} color={COLORS.title} /></TouchableOpacity>
+                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>{getDropdownTitle()}</Text>
+                                <TouchableOpacity onPress={() => setModalVisible(false)}>
+                                    <FeatherIcon name="x" size={24} color={COLORS.title} />
+                                </TouchableOpacity>
                             </View>
                             <FlatList
-                                data={getOptionsData()}
+                                data={getDropdownData()}
                                 keyExtractor={(item, index) => index.toString()}
                                 renderItem={({ item }) => (
-                                    <TouchableOpacity style={{ paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: COLORS.borderColor }} onPress={() => handleSelectOption(item)}>
+                                    <TouchableOpacity
+                                        style={{ paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: COLORS.borderColor }}
+                                        onPress={() => handleSelectOption(item)}
+                                    >
                                         <Text style={{ ...FONTS.font, color: COLORS.text }}>{item.title}</Text>
                                     </TouchableOpacity>
                                 )}
@@ -551,7 +627,7 @@ const AmendContract = () => {
                         <ScrollView showsVerticalScrollIndicator={false}>
                             {/* Modal Header */}
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>Amend Contract - {selectedContract?.id}</Text>
+                                <Text style={{ ...FONTS.h5, color: COLORS.title }}>Amend Contract - {selectedContract?.contract_number || selectedContract?.id}</Text>
                                 <TouchableOpacity onPress={handleCloseAmendModal} style={{ height: 36, width: 36, borderRadius: 18, backgroundColor: COLORS.background, alignItems: 'center', justifyContent: 'center' }}>
                                     <Feather name="x" size={20} color={COLORS.title} />
                                 </TouchableOpacity>
@@ -571,7 +647,7 @@ const AmendContract = () => {
                                     <LabelWithIcon icon={<Feather name="box" size={18} color={COLORS.warning} />} label="Commodity" />
                                     <Text style={{ ...GlobalStyleSheet.label, color: COLORS.danger }}> * :</Text>
                                 </View>
-                                <TouchableOpacity onPress={() => openSelectionModal('editCommodity')}>
+                                <TouchableOpacity onPress={() => openAmendSelection('editCommodity')}>
                                     <View pointerEvents="none">
                                         <CustomInput placeholder="Select..." value={editCommodity} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
                                     </View>
@@ -592,7 +668,7 @@ const AmendContract = () => {
                                         <LabelWithIcon icon={<Feather name="package" size={18} color={COLORS.info} />} label="Quantity Unit" />
                                         <Text style={{ ...GlobalStyleSheet.label, color: COLORS.danger }}> * :</Text>
                                     </View>
-                                    <TouchableOpacity onPress={() => openSelectionModal('editQuantityUnit')}>
+                                    <TouchableOpacity onPress={() => openAmendSelection('editQuantityUnit')}>
                                         <View pointerEvents="none">
                                             <CustomInput placeholder="Select..." value={editQuantityUnit} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
                                         </View>
@@ -614,7 +690,7 @@ const AmendContract = () => {
                                         <LabelWithIcon icon={<Feather name="tag" size={18} color={COLORS.success} />} label="Price Unit" />
                                         <Text style={{ ...GlobalStyleSheet.label, color: COLORS.danger }}> * :</Text>
                                     </View>
-                                    <TouchableOpacity onPress={() => openSelectionModal('editPriceUnit')}>
+                                    <TouchableOpacity onPress={() => openAmendSelection('editPriceUnit')}>
                                         <View pointerEvents="none">
                                             <CustomInput placeholder="Select..." value={editPriceUnit} icon={<Feather name="chevron-down" size={20} color={COLORS.text} />} />
                                         </View>
@@ -653,9 +729,10 @@ const AmendContract = () => {
                                         gap: 8,
                                     }}
                                     onPress={handleUpdateContract}
+                                    disabled={isAmending}
                                 >
-                                    <Feather name="check" size={16} color={COLORS.white} />
-                                    <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.white }}>Submit Amendment</Text>
+                                    {isAmending ? <ActivityIndicator size="small" color={COLORS.white} /> : <Feather name="check" size={16} color={COLORS.white} />}
+                                    <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.white }}>{isAmending ? "Submitting..." : "Submit Amendment"}</Text>
                                 </TouchableOpacity>
 
                                 {/* Cancel - Gray */}
@@ -671,6 +748,7 @@ const AmendContract = () => {
                                         gap: 8,
                                     }}
                                     onPress={handleCloseAmendModal}
+                                    disabled={isAmending}
                                 >
                                     <Feather name="x-circle" size={16} color={COLORS.danger} />
                                     <Text style={{ ...FONTS.font, fontWeight: '600', color: COLORS.danger }}>Cancel</Text>

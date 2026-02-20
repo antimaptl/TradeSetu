@@ -22,9 +22,9 @@ import { getAllContractsApi, updateContractApi, deleteContractApi, cancelContrac
 function* getAllContractsSaga() {
   try {
     const response = yield call(getAllContractsApi);
-    
+
     console.log('Get All Contracts API Response:', JSON.stringify(response.data, null, 2));
-    
+
     const contracts = response.data.contracts || response.data || [];
 
     yield put(getAllContractsSuccess(contracts));
@@ -43,9 +43,9 @@ function* updateContractSaga(action) {
   try {
     const { id, data } = action.payload;
     const response = yield call(updateContractApi, id, data);
-    
+
     console.log('Update Contract API Response:', JSON.stringify(response.data, null, 2));
-    
+
     const updatedContract = response.data.contract || response.data;
 
     yield put(updateContractSuccess(updatedContract));
@@ -64,7 +64,7 @@ function* deleteContractSaga(action) {
   try {
     const contractId = action.payload;
     yield call(deleteContractApi, contractId);
-    
+
     console.log('Delete Contract Success:', contractId);
 
     yield put(deleteContractSuccess(contractId));
@@ -81,11 +81,15 @@ function* deleteContractSaga(action) {
  */
 function* cancelContractSaga(action) {
   try {
-    const contractId = action.payload;
-    const response = yield call(cancelContractApi, contractId);
-    
+    const payload = action.payload;
+    // Support both direct ID (legacy) and object with { id, data }
+    const id = (typeof payload === 'object' && payload.id) ? payload.id : payload;
+    const data = (typeof payload === 'object' && payload.data) ? payload.data : {};
+
+    const response = yield call(cancelContractApi, id, data);
+
     console.log('Cancel Contract API Response:', JSON.stringify(response.data, null, 2));
-    
+
     const cancelledContract = response.data.contract || response.data;
 
     yield put(cancelContractSuccess(cancelledContract));

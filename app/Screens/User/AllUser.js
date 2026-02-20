@@ -7,7 +7,7 @@ import Header from '../../layout/Header';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import Feather from 'react-native-vector-icons/Feather';
 import { useDispatch, useSelector } from 'react-redux';
-import { getAllUsersRequest, deleteUserRequest, clearAllUserError, updateUserRequest } from '../../store/slices/user/allUser';
+import { getAllUsersRequest, deleteUserRequest, clearAllUserError, updateUserRequest, clearAllUserMessage } from '../../store/slices/user/allUser';
 
 const { width } = Dimensions.get('window');
 
@@ -113,7 +113,7 @@ const EditableDetailItem = ({ label, value, field, fullWidth = false, editable =
 const AllUser = () => {
     const navigation = useNavigation();
     const dispatch = useDispatch();
-    const { users, isLoading, error } = useSelector((state) => state.allUser);
+    const { users, isLoading, error, message } = useSelector((state) => state.allUser);
 
     const [modalVisible, setModalVisible] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
@@ -126,6 +126,18 @@ const AllUser = () => {
     useEffect(() => {
         dispatch(getAllUsersRequest());
     }, []);
+
+    // Handle success message
+    useEffect(() => {
+        if (message) {
+            Alert.alert('Success', message, [
+                {
+                    text: 'OK',
+                    onPress: () => dispatch(clearAllUserMessage()),
+                },
+            ]);
+        }
+    }, [message]);
 
     // Handle error
     useEffect(() => {

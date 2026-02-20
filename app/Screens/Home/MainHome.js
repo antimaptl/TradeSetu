@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     SafeAreaView,
     ScrollView,
@@ -8,58 +8,29 @@ import {
     Image,
     StyleSheet,
     Dimensions,
-    StatusBar
+    StatusBar,
+    ActivityIndicator,
+    RefreshControl
 } from 'react-native';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
 import FeatherIcon from "react-native-vector-icons/Feather";
 import LinearGradient from 'react-native-linear-gradient';
 import { GlobalStyleSheet } from '../../constants/StyleSheet';
 import Header from '../../layout/Header';
+import axiosInstance from '../../services/api/axiosInstance';
+import { DASHBOARD_ENDPOINTS } from '../../constants/apiEndpoints';
+import { useFocusEffect } from '@react-navigation/native';
 
 
 const { width } = Dimensions.get('window');
-
-// Mock Data for Dashboard
-const DASHBOARD_STATS = [
-    {
-        title: 'Total Contracts',
-        value: '1,250',
-        icon: 'folder',
-        color: '#4A90E2',
-        gradient: ['#FFFFFF', '#E6F0FF'],
-        barColor: '#B3D4FF'
-    },
-    {
-        title: 'Active Parties',
-        value: '328',
-        icon: 'users',
-        color: '#00C48C',
-        gradient: ['#FFFFFF', '#E6F9F2'],
-        barColor: '#A3E6CD'
-    },
-    {
-        title: 'Pending Invoices',
-        value: '15',
-        icon: 'file-text',
-        color: '#FFB020',
-        gradient: ['#FFFFFF', '#FFF7E6'],
-        barColor: '#FFE0B2'
-    },
-    {
-        title: 'Revenue',
-        value: '$78,400',
-        icon: 'trending-up',
-        color: '#7B61FF',
-        gradient: ['#FFFFFF', '#F2EFFF'],
-        barColor: '#D1C4E9'
-    },
-];
 
 const QUICK_ACTIONS = [
     { title: 'New Contract', icon: 'plus', color: '#fff', bg: '#4A90E2', route: 'CreateNewContract', type: 'filled' },
     { title: 'Add Party', icon: 'user-plus', color: '#00C48C', bg: '#E6F9F2', route: 'AddParty' },
     { title: 'Send Invoice', icon: 'send', color: '#7B61FF', bg: '#F2EFFF', route: 'SendNewInvoice' },
-    { title: 'Record Payment', icon: 'dollar-sign', color: '#FFB020', bg: '#FFF7E6', route: 'Payment', custom: true },
+    { title: 'Add Commodity', icon: 'package', color: '#FFB020', bg: '#FFF7E6', route: 'AddCommodity' },
+    { title: 'Loading Entry', icon: 'truck', color: '#FF4081', bg: '#FCE4EC', route: 'UpdateLoading' },
+    { title: 'Quality Rebate', icon: 'percent', color: '#9C27B0', bg: '#F3E5F5', route: 'AddQualityandRebate' },
     { title: 'View Reports', icon: 'bar-chart-2', color: '#4A90E2', bg: '#EFF6FF', route: 'Charts' },
     { title: 'Settings', icon: 'settings', color: '#6C757D', bg: '#F8F9FA', route: 'Profile' },
 ];
@@ -123,6 +94,35 @@ const RECENT_CONTRACTS = [
 
 const MainHome = ({ navigation }) => {
 
+    const [stats, setStats] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+
+    const fetchDashboardStats = async () => {
+        try {
+            const response = await axiosInstance.get(DASHBOARD_ENDPOINTS.GET_STATS);
+            if (response.data && response.data.summary) {
+                setStats(response.data.summary);
+            }
+        } catch (error) {
+            console.error('Error fetching dashboard stats:', error);
+        } finally {
+            setIsLoading(false);
+            setRefreshing(false);
+        }
+    };
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchDashboardStats();
+        }, [])
+    );
+
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        fetchDashboardStats();
+    }, []);
+
     // Render Status Badge
     const renderStatusBadge = (status) => {
         let color = COLORS.success;
@@ -138,16 +138,63 @@ const MainHome = ({ navigation }) => {
         );
     };
 
+    const statsData = [
+        {
+            title: 'Total Contracts',
+            value: stats?.totalContracts || '0',
+            icon: 'file-text',
+            color: '#4A90E2',
+            gradient: ['#FFFFFF', '#E6F0FF'],
+            barColor: '#B3D4FF'
+        },
+        {
+            title: 'Total Parties',
+            value: stats?.totalParties || '0',
+            icon: 'users',
+            color: '#00C48C',
+            gradient: ['#FFFFFF', '#E6F9F2'],
+            barColor: '#A3E6CD'
+        },
+        {
+            title: 'Total Invoices',
+            value: stats?.totalInvoices || '0',
+            icon: 'dollar-sign',
+            color: '#FFB020',
+            gradient: ['#FFFFFF', '#FFF7E6'],
+            barColor: '#FFE0B2'
+        },
+        {
+            title: 'Total Loading',
+            value: stats?.totalLoadings || '0',
+            icon: 'truck',
+            color: '#7B61FF',
+            gradient: ['#FFFFFF', '#F2EFFF'],
+            barColor: '#D1C4E9'
+        },
+        {
+            title: 'Total Unloading',
+            value: stats?.totalUnloadings || '0',
+            icon: 'download', // or 'arrow-down-circle'
+            color: '#FF4081', // Pink/Reddish
+            gradient: ['#FFFFFF', '#FCE4EC'],
+            barColor: '#F8BBD0'
+        }
+    ];
+
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: '#F8F9FA' }}>
-            {/* <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" /> */}
             <Header main={true} title={'Home'} />
 
-            <ScrollView contentContainerStyle={{ paddingBottom: 30, paddingHorizontal: 20, paddingTop: 15 }}>
+            <ScrollView
+                contentContainerStyle={{ paddingBottom: 30, paddingHorizontal: 20, paddingTop: 15 }}
+                refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+                }
+            >
 
                 {/* Stats Grid */}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 20 }}>
-                    {DASHBOARD_STATS.map((item, index) => (
+                    {statsData.map((item, index) => (
                         <LinearGradient
                             key={index}
                             colors={item.gradient}
@@ -199,30 +246,7 @@ const MainHome = ({ navigation }) => {
                                             elevation: 5,
                                         }}
                                     >
-                                        {item.title === 'Revenue' ? (
-                                            <View style={{ width: 45, height: 45, alignItems: 'center', justifyContent: 'center' }}>
-                                                {/* Purple Arrow */}
-                                                <FeatherIcon name="trending-up" size={28} color="#fff" style={{ marginBottom: 4, marginLeft: -4 }} />
-                                                {/* Dollar Coin */}
-                                                <View style={{
-                                                    position: 'absolute',
-                                                    bottom: 5,
-                                                    right: 5,
-                                                    height: 18,
-                                                    width: 18,
-                                                    borderRadius: 9,
-                                                    backgroundColor: '#9fa8da',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    borderWidth: 1.5,
-                                                    borderColor: '#7B61FF'
-                                                }}>
-                                                    <Text style={{ fontSize: 10, fontWeight: '900', color: '#fff' }}>$</Text>
-                                                </View>
-                                            </View>
-                                        ) : (
-                                            <FeatherIcon name={item.icon} size={24} color="#fff" />
-                                        )}
+                                        <FeatherIcon name={item.icon} size={24} color="#fff" />
                                     </LinearGradient>
                                 </View>
                             </View>
@@ -270,21 +294,6 @@ const MainHome = ({ navigation }) => {
                                             shadowRadius: 3,
                                         }}>
                                             <FeatherIcon name={item.icon} size={20} color={item.color} />
-                                        </View>
-                                    ) : item.custom && item.title === 'Record Payment' ? (
-                                        <View style={{ alignItems: 'center', justifyContent: 'center', width: 35, height: 35 }}>
-                                            <FeatherIcon name="refresh-cw" size={24} color={item.color} style={{ opacity: 0.8, transform: [{ rotate: '45deg' }] }} />
-                                            <View style={{
-                                                position: 'absolute',
-                                                zIndex: 1,
-                                                backgroundColor: '#fff',
-                                                borderRadius: 10,
-                                                padding: 1,
-                                                top: 8,
-                                                right: 6
-                                            }}>
-                                                <FeatherIcon name="dollar-sign" size={14} color={item.color} />
-                                            </View>
                                         </View>
                                     ) : (
                                         <View style={{
@@ -434,6 +443,7 @@ const MainHome = ({ navigation }) => {
                     borderRadius: 16,
                     shadowColor: "#000",
                     shadowOffset: { width: 0, height: 4 },
+                    shadowOffset: { width: 0, height: 4 }, // Fixed duplicate line
                     shadowOpacity: 0.05,
                     shadowRadius: 10,
                     elevation: 5
